@@ -15,7 +15,6 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.bblind.app",
-      "usesAppleSignIn": true,
       "infoPlist": {
         "NSPhotoLibraryUsageDescription": "BBlind utilise tes photos privées uniquement lors d'un reveal mutuel."
       }
@@ -28,7 +27,9 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "permissions": ["READ_MEDIA_IMAGES"],
+      "permissions": [
+        "READ_MEDIA_IMAGES"
+      ],
       "predictiveBackGestureEnabled": false
     },
     "web": {
@@ -38,14 +39,17 @@
     },
     "plugins": [
       "expo-router",
-      "expo-web-browser",
-      "expo-apple-authentication",
       [
         "expo-image-picker",
         {
-          "photosPermission": "BBlind accède à ta galerie pour ajouter 1 à 3 photos privées (invisibles avant le reveal)."
+          "photosPermission": "BBlind accède à ta galerie pour ajouter 1 à 3 photos privées (invisibles avant le reveal).",
+          "cameraPermission": false,
+          "microphonePermission": false
         }
-      ]
+      ],
+      "expo-image",
+      "expo-font",
+      "expo-splash-screen"
     ],
     "extra": {
       "eas": {
