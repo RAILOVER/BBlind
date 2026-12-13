@@ -99,31 +99,6 @@ export default function ProfileScreen() {
         </InkCard>
 
         <InkCard style={styles.card}>
-          <Text style={styles.sectionTitle}>WAITLIST & PARRAINAGE</Text>
-          <Text style={styles.desc}>
-            Code : {user.referralCode} • {user.referralCount} filleul(s)
-          </Text>
-          <View style={styles.rowBetween}>
-            <Text style={styles.switchLabel}>Feature flag : Mode Waitlist</Text>
-            <Switch
-              value={waitlistEnabled}
-              onValueChange={(v) => {
-                setWaitlistEnabled(v);
-                if (v) router.push('/waitlist');
-              }}
-              trackColor={{ false: theme.colors.borderLight, true: theme.colors.ink }}
-              thumbColor={theme.colors.paper}
-            />
-          </View>
-          <InkButton
-            label="Ouvrir l’écran Waitlist / Parrainage"
-            variant="secondary"
-            compact
-            onPress={() => router.push('/waitlist')}
-          />
-        </InkCard>
-
-        <InkCard style={styles.card}>
           <View style={styles.rowBetween}>
             <Text style={styles.sectionTitle}>MODÉRATION ADMIN (APP STORE)</Text>
             <InkBadge label={`${pendingReports} EN ATTENTE`} inverted={pendingReports > 0} />

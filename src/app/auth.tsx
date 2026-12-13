@@ -107,14 +107,7 @@ export default function AuthScreen() {
         <ScrollView contentContainerStyle={styles.content}>
           <View style={styles.topRow}>
             <BBlindLogo size="md" />
-            <Pressable
-              onPress={() => {
-                setWaitlistEnabled(true);
-                router.replace('/waitlist');
-              }}
-            >
-              <InkBadge label="WAITLIST" />
-            </Pressable>
+            <InkBadge label="3D ANONYME" inverted />
           </View>
 
           <Text style={styles.title}>CHAT ANONYME.{'\n'}ZERO CAMÉRA.</Text>

@@ -5,7 +5,7 @@ import { useApp } from '@/store/AppContext';
 import { theme } from '@/theme';
 
 export default function IndexScreen() {
-  const { hydrated, waitlistEnabled, user } = useApp();
+  const { hydrated, user } = useApp();
 
   if (!hydrated) {
     return (
@@ -13,10 +13,6 @@ export default function IndexScreen() {
         <ActivityIndicator color={theme.colors.ink} size="large" />
       </View>
     );
-  }
-
-  if (waitlistEnabled) {
-    return <Redirect href="/waitlist" />;
   }
 
   if (!user) {

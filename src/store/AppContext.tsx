@@ -286,8 +286,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const signInWithProvider = useCallback(
     async (provider: 'apple' | 'google') => {
-      if (isSupabaseConfigured && supabase) {
+      // Only trigger real OAuth redirect when explicitly enabled in env,
+      // otherwise allow instant local profile sign-in so users aren't blocked by unconfigured OAuth providers.
+      const oauthEnabled = process.env.EXPO_PUBLIC_OAUTH_ENABLED === 'true';
+      if (oauthEnabled && isSupabaseConfigured && supabase) {
         await supabase.auth.signInWithOAuth({ provider });
+        return;
       }
       const label = provider === 'apple' ? 'apple.user@bblind.app' : 'google.user@bblind.app';
       const name = provider === 'apple' ? 'InkApple' : 'InkGoogle';

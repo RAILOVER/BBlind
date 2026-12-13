@@ -29,17 +29,7 @@ export default function ShopScreen() {
     if (skin.unlockType === 'referral' && user.referralCount < (skin.referralTier ?? 3)) {
       Alert.alert(
         `Palier ${skin.tierLabel}`,
-        `Il te faut ${skin.referralTier} parrainages (actuellement ${user.referralCount}). Partage ton lien depuis la waitlist !`,
-        [
-          { text: 'Fermer', style: 'cancel' },
-          {
-            text: 'Voir ma waitlist',
-            onPress: () => {
-              setWaitlistEnabled(true);
-              router.push('/waitlist');
-            },
-          },
-        ]
+        `Skin édition spéciale (${skin.referralTier} amis invités).`
       );
       return;
     }
