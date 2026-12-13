@@ -5,18 +5,14 @@ import { useApp } from '@/store/AppContext';
 import { theme } from '@/theme';
 
 export default function IndexScreen() {
-  const { hydrated, user } = useApp();
+  const { hydrated } = useApp();
 
   if (!hydrated) {
     return (
       <View style={styles.loader}>
-        <ActivityIndicator color={theme.colors.ink} size="large" />
+        <ActivityIndicator color={theme.colors.accent} size="large" />
       </View>
     );
-  }
-
-  if (!user) {
-    return <Redirect href="/auth" />;
   }
 
   return <Redirect href="/(tabs)/chat" />;

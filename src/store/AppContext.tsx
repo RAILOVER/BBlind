@@ -106,13 +106,29 @@ const INITIAL_REPORTS: ModerationReport[] = [
   },
 ];
 
+function makeGuestProfile(): UserProfile {
+  return {
+    id: `usr_${Date.now()}`,
+    username: 'Anonyme',
+    email: 'guest@bblind.app',
+    bio: 'Dis-moi tout avant le reveal.',
+    avatar: DEFAULT_AVATAR,
+    photos: [],
+    ownedSkinIds: ['skin_iap_shades'],
+    referralCode: generateCode(),
+    referralCount: 0,
+    isAdmin: true,
+    createdAt: new Date().toISOString(),
+  };
+}
+
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const envWaitlist = process.env.EXPO_PUBLIC_WAITLIST_ENABLED === 'true';
 
   const [hydrated, setHydrated] = useState(false);
   const [waitlistEnabled, setWaitlistEnabled] = useState<boolean>(envWaitlist);
   const [waitlistEntry, setWaitlistEntry] = useState<WaitlistEntry | null>(null);
-  const [user, setUser] = useState<UserProfile | null>(null);
+  const [user, setUser] = useState<UserProfile | null>(() => makeGuestProfile());
 
   const [isSearchingMatch, setIsSearchingMatch] = useState(false);
   const [activeRoom, setActiveRoom] = useState<ChatRoomState | null>(null);

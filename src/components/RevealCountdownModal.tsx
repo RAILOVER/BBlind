@@ -63,7 +63,7 @@ export function RevealCountdownModal({ visible, onComplete }: RevealCountdownMod
         >
           <Text style={styles.number}>{count}</Text>
         </Animated.View>
-        <Text style={styles.caption}>Les masques d’encre tombent...</Text>
+        <Text style={styles.caption}>Les masques tombent...</Text>
       </View>
     </Modal>
   );

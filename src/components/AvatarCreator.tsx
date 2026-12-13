@@ -247,22 +247,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: theme.radius.pill,
-    borderWidth: 2,
-    borderColor: theme.colors.ink,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
     backgroundColor: theme.colors.white,
   },
   tabPillActive: {
-    backgroundColor: theme.colors.ink,
+    backgroundColor: theme.colors.accent,
+    borderColor: theme.colors.accent,
   },
   tabText: {
     fontSize: 12,
-    fontWeight: '800',
-    color: theme.colors.ink,
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
+    fontWeight: '700',
+    color: theme.colors.inkSoft,
   },
   tabTextActive: {
-    color: theme.colors.paper,
+    color: theme.colors.white,
   },
   grid: {
     flexDirection: 'row',
@@ -274,15 +273,16 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 8,
     borderRadius: theme.radius.md,
-    borderWidth: 2,
-    borderColor: theme.colors.ink,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
     backgroundColor: theme.colors.white,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 4,
   },
   optionCardSelected: {
-    backgroundColor: theme.colors.ink,
+    backgroundColor: theme.colors.accent,
+    borderColor: theme.colors.accent,
   },
   optionCardLocked: {
     borderStyle: 'dashed',
@@ -290,11 +290,11 @@ const styles = StyleSheet.create({
   },
   optionLabel: {
     fontSize: 12,
-    fontWeight: '800',
+    fontWeight: '700',
     color: theme.colors.ink,
   },
   optionLabelSelected: {
-    color: theme.colors.paper,
+    color: theme.colors.white,
   },
   lockTag: {
     fontSize: 10,

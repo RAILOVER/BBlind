@@ -129,9 +129,9 @@ const styles = StyleSheet.create({
   thumb: {
     width: 58,
     height: 58,
-    borderRadius: 12,
-    borderWidth: 2,
-    borderColor: theme.colors.ink,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
   },
   info: {
     flex: 1,

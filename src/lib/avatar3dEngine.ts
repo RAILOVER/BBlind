@@ -29,52 +29,52 @@ export function buildAvatar3DScene(config: AvatarConfig) {
 
   const isDarkBg =
     config.background === 'noir_eclipse' || config.background === 'ink_moon';
-  scene.background = new THREE.Color(isDarkBg ? 0x111113 : 0xf4f1ea);
+  scene.background = new THREE.Color(isDarkBg ? 0x1b162a : 0xfef2f7);
 
   const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 100);
   camera.position.set(0, 0.25, 4.35);
   camera.lookAt(0, 0.15, 0);
 
-  // Focus-Flight-style soft 3-point clay studio lighting
-  const hemi = new THREE.HemisphereLight(0xffffff, 0x303036, 1.15);
+  // Focus-Flight / Apple Memoji-style warm 3-point clay studio lighting
+  const hemi = new THREE.HemisphereLight(0xfff7fa, 0x4b3f66, 1.25);
   scene.add(hemi);
 
-  const keyLight = new THREE.DirectionalLight(0xfffdf8, 1.55);
+  const keyLight = new THREE.DirectionalLight(0xfffbf5, 1.6);
   keyLight.position.set(2.4, 3.6, 3.2);
   scene.add(keyLight);
 
-  const rimLight = new THREE.DirectionalLight(0xdbe3ff, 0.85);
+  const rimLight = new THREE.DirectionalLight(0xff8fab, 0.95);
   rimLight.position.set(-2.8, 2.2, -2.5);
   scene.add(rimLight);
 
-  const fillLight = new THREE.PointLight(0xffffff, 0.45, 10);
+  const fillLight = new THREE.PointLight(0xffe4ef, 0.55, 10);
   fillLight.position.set(-1.6, -0.4, 2.4);
   scene.add(fillLight);
 
-  // Materials — tactile 3D matte porcelain / clay + glossy black ink
+  // Materials — warm soft matte 3D clay (Focus Flight / Memoji vibe)
   const skinMat = new THREE.MeshStandardMaterial({
-    color: 0xf7f3eb,
-    roughness: 0.42,
-    metalness: 0.04,
+    color: 0xffdfc4,
+    roughness: 0.46,
+    metalness: 0.03,
   });
   const inkMat = new THREE.MeshStandardMaterial({
-    color: 0x141416,
-    roughness: 0.35,
-    metalness: 0.08,
+    color: 0x262134,
+    roughness: 0.36,
+    metalness: 0.06,
   });
   const glossyInkMat = new THREE.MeshStandardMaterial({
-    color: 0x09090b,
+    color: 0x181424,
     roughness: 0.12,
-    metalness: 0.28,
+    metalness: 0.3,
   });
   const charcoalMat = new THREE.MeshStandardMaterial({
-    color: 0x35353a,
-    roughness: 0.5,
-    metalness: 0.08,
+    color: 0x6366f1,
+    roughness: 0.42,
+    metalness: 0.06,
   });
   const silverMat = new THREE.MeshStandardMaterial({
-    color: 0xd9d6ce,
-    roughness: 0.25,
+    color: 0xfbbf24,
+    roughness: 0.24,
     metalness: 0.45,
   });
   const whiteMat = new THREE.MeshStandardMaterial({
@@ -83,8 +83,18 @@ export function buildAvatar3DScene(config: AvatarConfig) {
     metalness: 0.05,
   });
   const blushMat = new THREE.MeshStandardMaterial({
-    color: 0xdcd6cb,
-    roughness: 0.7,
+    color: 0xff8fab,
+    roughness: 0.65,
+  });
+  const coralMat = new THREE.MeshStandardMaterial({
+    color: 0xff5263,
+    roughness: 0.42,
+    metalness: 0.04,
+  });
+  const magentaMat = new THREE.MeshStandardMaterial({
+    color: 0xed1876,
+    roughness: 0.38,
+    metalness: 0.06,
   });
 
   const root = new THREE.Group();
@@ -116,11 +126,15 @@ export function buildAvatar3DScene(config: AvatarConfig) {
   root.add(bodyGroup);
 
   const outfitMat =
-    config.outfit === 'hoodie' || config.outfit === 'striped'
-      ? skinMat
-      : config.outfit === 'trench_silver'
-        ? charcoalMat
-        : inkMat;
+    config.outfit === 'hoodie'
+      ? coralMat
+      : config.outfit === 'striped'
+        ? whiteMat
+        : config.outfit === 'trench_silver'
+          ? charcoalMat
+          : config.outfit === 'cape_gold'
+            ? magentaMat
+            : inkMat;
 
   const torso = new THREE.Mesh(
     new THREE.CylinderGeometry(0.44, 0.72, 1.05, 32),

@@ -8,31 +8,40 @@ import {
   ViewStyle,
   ActivityIndicator,
 } from 'react-native';
-import Svg, { Circle, Defs, Pattern, Rect } from 'react-native-svg';
+import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { theme } from '@/theme';
 
+/**
+ * Subtle ambient blush/magenta glow backdrop — replaces old retro paper grain.
+ */
 export function PaperGrain({ dark = false }: { dark?: boolean }) {
-  const dotColor = dark ? 'rgba(246, 243, 236, 0.08)' : 'rgba(10, 10, 10, 0.06)';
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none">
       <Svg width="100%" height="100%">
         <Defs>
-          <Pattern
-            id={dark ? 'grainDark' : 'grainLight'}
-            width="16"
-            height="16"
-            patternUnits="userSpaceOnUse"
+          <RadialGradient
+            id={dark ? 'ambientDark' : 'ambientLight'}
+            cx="50%"
+            cy="0%"
+            r="70%"
           >
-            <Circle cx="2" cy="3" r="0.8" fill={dotColor} />
-            <Circle cx="10" cy="7" r="0.6" fill={dotColor} />
-            <Circle cx="6" cy="13" r="0.9" fill={dotColor} />
-            <Circle cx="14" cy="14" r="0.5" fill={dotColor} />
-          </Pattern>
+            <Stop
+              offset="0%"
+              stopColor={dark ? '#ED1876' : '#FF5263'}
+              stopOpacity={dark ? '0.22' : '0.09'}
+            />
+            <Stop
+              offset="55%"
+              stopColor={dark ? '#AC0B9E' : '#ED1876'}
+              stopOpacity={dark ? '0.08' : '0.03'}
+            />
+            <Stop offset="100%" stopColor={dark ? '#11131A' : '#F8F7FA'} stopOpacity="0" />
+          </RadialGradient>
         </Defs>
         <Rect
           width="100%"
           height="100%"
-          fill={`url(#${dark ? 'grainDark' : 'grainLight'})`}
+          fill={`url(#${dark ? 'ambientDark' : 'ambientLight'})`}
         />
       </Svg>
     </View>
@@ -72,10 +81,11 @@ export function InkButton({
         styles.buttonBase,
         compact && styles.buttonCompact,
         isPrimary && styles.buttonPrimary,
+        isPrimary && theme.shadow.accent,
         variant === 'secondary' && styles.buttonSecondary,
+        variant === 'secondary' && theme.shadow.ink,
         isInverted && styles.buttonInverted,
         isGhost && styles.buttonGhost,
-        !isGhost && theme.shadow.ink,
         pressed && !disabled && styles.buttonPressed,
         disabled && styles.buttonDisabled,
         style,
@@ -83,7 +93,7 @@ export function InkButton({
     >
       {loading ? (
         <ActivityIndicator
-          color={isPrimary ? theme.colors.paper : theme.colors.ink}
+          color={isPrimary ? theme.colors.white : theme.colors.accent}
           size="small"
         />
       ) : (
@@ -92,8 +102,9 @@ export function InkButton({
             styles.buttonText,
             compact && styles.buttonTextCompact,
             isPrimary && styles.buttonTextPrimary,
-            (variant === 'secondary' || isGhost || isInverted) &&
-              styles.buttonTextDark,
+            variant === 'secondary' && styles.buttonTextDark,
+            isInverted && styles.buttonTextInverted,
+            isGhost && styles.buttonTextGhost,
             textStyle,
           ]}
         >
@@ -162,99 +173,101 @@ export function InkDivider({ style }: { style?: ViewStyle }) {
 
 const styles = StyleSheet.create({
   buttonBase: {
-    borderWidth: theme.borderWidth.thick,
-    borderColor: theme.colors.ink,
-    borderRadius: theme.radius.md,
-    paddingVertical: 14,
-    paddingHorizontal: 20,
+    borderRadius: theme.radius.pill,
+    paddingVertical: 15,
+    paddingHorizontal: 22,
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 48,
+    minHeight: 50,
   },
   buttonCompact: {
     paddingVertical: 9,
-    paddingHorizontal: 14,
+    paddingHorizontal: 16,
     minHeight: 38,
   },
   buttonPrimary: {
-    backgroundColor: theme.colors.ink,
+    backgroundColor: theme.colors.accent,
   },
   buttonSecondary: {
-    backgroundColor: theme.colors.paper,
+    backgroundColor: theme.colors.white,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
   },
   buttonInverted: {
     backgroundColor: theme.colors.white,
-    borderColor: theme.colors.white,
   },
   buttonGhost: {
-    backgroundColor: 'transparent',
-    borderWidth: 1.5,
-    borderColor: theme.colors.borderLight,
+    backgroundColor: theme.colors.paperAlt,
   },
   buttonPressed: {
-    transform: [{ translateX: 2 }, { translateY: 2 }],
-    shadowOffset: { width: 1, height: 1 },
+    opacity: 0.88,
+    transform: [{ scale: 0.985 }],
   },
   buttonDisabled: {
-    opacity: 0.45,
+    opacity: 0.42,
   },
   buttonText: {
     fontSize: 15,
-    fontWeight: '800',
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
+    fontWeight: '700',
+    letterSpacing: -0.1,
   },
   buttonTextCompact: {
-    fontSize: 12,
-    letterSpacing: 0.6,
+    fontSize: 13,
+    fontWeight: '700',
   },
   buttonTextPrimary: {
-    color: theme.colors.paper,
+    color: theme.colors.white,
   },
   buttonTextDark: {
     color: theme.colors.ink,
   },
+  buttonTextInverted: {
+    color: theme.colors.accent,
+  },
+  buttonTextGhost: {
+    color: theme.colors.inkSoft,
+  },
   card: {
-    borderWidth: theme.borderWidth.thick,
-    borderColor: theme.colors.ink,
     borderRadius: theme.radius.lg,
     padding: theme.spacing.lg,
+    borderWidth: 1,
   },
   cardLight: {
     backgroundColor: theme.colors.white,
+    borderColor: theme.colors.border,
   },
   cardDark: {
-    backgroundColor: theme.colors.ink,
+    backgroundColor: '#161722',
+    borderColor: 'rgba(255,255,255,0.08)',
   },
   badge: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
     borderRadius: theme.radius.pill,
-    borderWidth: 1.5,
-    borderColor: theme.colors.ink,
     alignSelf: 'flex-start',
   },
   badgeDefault: {
-    backgroundColor: theme.colors.paperAlt,
+    backgroundColor: theme.colors.accentSoft,
+    borderWidth: 1,
+    borderColor: theme.colors.accentBorder,
   },
   badgeInverted: {
-    backgroundColor: theme.colors.ink,
+    backgroundColor: theme.colors.accent,
   },
   badgeText: {
     fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
+    fontWeight: '700',
+    letterSpacing: 0.4,
   },
   badgeTextDefault: {
-    color: theme.colors.ink,
+    color: theme.colors.accent,
   },
   badgeTextInverted: {
-    color: theme.colors.paper,
+    color: theme.colors.white,
   },
   divider: {
-    height: 2,
-    backgroundColor: theme.colors.ink,
+    height: 1,
+    backgroundColor: theme.colors.border,
     width: '100%',
     marginVertical: theme.spacing.md,
   },

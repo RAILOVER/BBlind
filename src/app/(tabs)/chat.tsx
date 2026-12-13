@@ -102,34 +102,34 @@ export default function ChatScreen() {
         <View style={styles.lobby}>
           <View style={styles.lobbyHeader}>
             <BBlindLogo size="sm" />
-            <InkBadge label="ALÉATOIRE PUR" />
+            <InkBadge label="En direct" />
           </View>
 
           <InkCard style={styles.lobbyCard}>
             <PersepolisAvatar
               config={user.avatar}
-              size={156}
+              size={168}
               reaction={isSearchingMatch ? 'wave' : 'idle'}
               label={user.username}
             />
 
             {isSearchingMatch ? (
               <View style={styles.searchBox}>
-                <Text style={styles.lobbyTitle}>RECHERCHE EN COURS...</Text>
+                <Text style={styles.lobbyTitle}>Recherche d’un match...</Text>
                 <Text style={styles.lobbySub}>
-                  Appairage aléatoire en temps réel avec un utilisateur en ligne.
+                  Appairage aléatoire en temps réel avec quelqu’un en ligne.
                 </Text>
                 <InkButton
-                  label="Annuler la file"
+                  label="Annuler"
                   variant="secondary"
                   onPress={cancelMatchmaking}
                 />
               </View>
             ) : (
               <View style={styles.searchBox}>
-                <Text style={styles.lobbyTitle}>PRÊT POUR UN MATCH ?</Text>
+                <Text style={styles.lobbyTitle}>Prêt pour un match ?</Text>
                 <Text style={styles.lobbySub}>
-                  Aucune caméra. Discute via ton avatar, appuie sur Next à tout moment, ou déclenche le reveal 3-2-1.
+                  Zéro caméra. Parle via ton avatar 3D, passe au suivant quand tu veux, ou lance le reveal 3-2-1.
                 </Text>
                 <InkButton
                   label="Lancer un chat anonyme"
@@ -372,26 +372,26 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   lobbyTitle: {
-    fontSize: 20,
-    fontWeight: '900',
+    fontSize: 22,
+    fontWeight: '800',
     color: theme.colors.ink,
-    letterSpacing: 0.8,
+    letterSpacing: -0.4,
     textAlign: 'center',
   },
   lobbySub: {
-    fontSize: 13,
+    fontSize: 14,
     color: theme.colors.inkMuted,
     textAlign: 'center',
-    lineHeight: 19,
+    lineHeight: 21,
   },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: theme.spacing.md,
-    paddingVertical: 10,
-    borderBottomWidth: 2,
-    borderBottomColor: theme.colors.ink,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.colors.border,
     backgroundColor: theme.colors.white,
   },
   topLeft: {
@@ -399,14 +399,14 @@ const styles = StyleSheet.create({
   },
   partnerName: {
     fontSize: 16,
-    fontWeight: '900',
+    fontWeight: '800',
     color: theme.colors.ink,
+    letterSpacing: -0.2,
   },
   partnerStatus: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: theme.colors.inkMuted,
-    letterSpacing: 0.8,
+    fontSize: 11,
+    fontWeight: '600',
+    color: theme.colors.accent,
   },
   topActions: {
     flexDirection: 'row',
@@ -416,61 +416,59 @@ const styles = StyleSheet.create({
   iconBtn: {
     width: 38,
     height: 38,
-    borderRadius: theme.radius.md,
-    borderWidth: 2,
-    borderColor: theme.colors.ink,
+    borderRadius: theme.radius.pill,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: theme.colors.paper,
+    backgroundColor: theme.colors.paperAlt,
   },
   iconBtnText: {
     fontSize: 16,
-    fontWeight: '900',
-    color: theme.colors.ink,
+    fontWeight: '700',
+    color: theme.colors.inkSoft,
   },
   stage: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: theme.spacing.md,
-    paddingVertical: 12,
-    borderBottomWidth: 2,
-    borderBottomColor: theme.colors.ink,
-    backgroundColor: theme.colors.paperAlt,
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.colors.border,
+    backgroundColor: theme.colors.white,
   },
   vsColumn: {
     alignItems: 'center',
-    gap: 6,
+    gap: 8,
     flex: 1,
     paddingHorizontal: 8,
   },
   vsText: {
     fontSize: 11,
-    fontWeight: '900',
-    color: theme.colors.inkMuted,
-    letterSpacing: 2,
+    fontWeight: '700',
+    color: theme.colors.inkFaint,
+    letterSpacing: 1.4,
   },
   paidRevealPill: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
     borderRadius: 999,
-    borderWidth: 1.5,
-    borderStyle: 'dashed',
-    borderColor: theme.colors.ink,
-    backgroundColor: theme.colors.white,
+    borderWidth: 1,
+    borderColor: theme.colors.accentBorder,
+    backgroundColor: theme.colors.accentSoft,
   },
   paidRevealText: {
-    fontSize: 10,
-    fontWeight: '900',
-    color: theme.colors.ink,
-    letterSpacing: 0.4,
+    fontSize: 11,
+    fontWeight: '700',
+    color: theme.colors.accent,
   },
   revealPanel: {
-    backgroundColor: theme.colors.ink,
-    padding: 12,
+    backgroundColor: '#161722',
+    padding: 14,
     gap: 10,
-    borderBottomWidth: 2,
-    borderBottomColor: theme.colors.ink,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255,255,255,0.08)',
   },
   revealHeader: {
     flexDirection: 'row',
@@ -479,10 +477,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   revealTitle: {
-    fontSize: 11,
-    fontWeight: '900',
-    color: theme.colors.paper,
-    letterSpacing: 1,
+    fontSize: 12,
+    fontWeight: '700',
+    color: theme.colors.white,
     flex: 1,
   },
   revealPhotos: {
@@ -493,7 +490,7 @@ const styles = StyleSheet.create({
     height: 108,
     borderRadius: theme.radius.md,
     borderWidth: 2,
-    borderColor: theme.colors.paper,
+    borderColor: theme.colors.accent,
   },
   chatArea: {
     flex: 1,
@@ -503,20 +500,22 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   bubble: {
-    maxWidth: '82%',
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    borderRadius: theme.radius.md,
-    borderWidth: 2,
-    borderColor: theme.colors.ink,
+    maxWidth: '80%',
+    paddingVertical: 11,
+    paddingHorizontal: 15,
+    borderRadius: 20,
   },
   bubbleMine: {
     alignSelf: 'flex-end',
-    backgroundColor: theme.colors.ink,
+    backgroundColor: theme.colors.accent,
+    borderBottomRightRadius: 6,
   },
   bubbleOther: {
     alignSelf: 'flex-start',
     backgroundColor: theme.colors.white,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderBottomLeftRadius: 6,
   },
   bubbleText: {
     fontSize: 14,
@@ -524,29 +523,29 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   bubbleTextMine: {
-    color: theme.colors.paper,
+    color: theme.colors.white,
   },
   reactionsBar: {
     flexDirection: 'row',
-    gap: 6,
+    gap: 8,
     paddingHorizontal: theme.spacing.md,
-    paddingVertical: 6,
-    borderTopWidth: 1.5,
-    borderTopColor: theme.colors.borderLight,
+    paddingVertical: 8,
+    borderTopWidth: 1,
+    borderTopColor: theme.colors.border,
     backgroundColor: theme.colors.paper,
   },
   reactionChip: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
     borderRadius: 999,
-    borderWidth: 1.5,
-    borderColor: theme.colors.ink,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
     backgroundColor: theme.colors.white,
   },
   reactionChipText: {
     fontSize: 11,
-    fontWeight: '900',
-    color: theme.colors.ink,
+    fontWeight: '700',
+    color: theme.colors.inkSoft,
   },
   composer: {
     flexDirection: 'row',
@@ -555,18 +554,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: theme.spacing.md,
     paddingVertical: 10,
     backgroundColor: theme.colors.white,
-    borderTopWidth: 2,
-    borderTopColor: theme.colors.ink,
+    borderTopWidth: 1,
+    borderTopColor: theme.colors.border,
   },
   input: {
     flex: 1,
-    borderWidth: 2,
-    borderColor: theme.colors.ink,
-    borderRadius: theme.radius.md,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: theme.radius.pill,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
     fontSize: 14,
     color: theme.colors.ink,
-    backgroundColor: theme.colors.paper,
+    backgroundColor: theme.colors.paperAlt,
   },
 });
