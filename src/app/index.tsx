@@ -5,7 +5,7 @@ import { useApp } from '@/store/AppContext';
 import { theme } from '@/theme';
 
 export default function IndexScreen() {
-  const { hydrated } = useApp();
+  const { hydrated, onboardingDone } = useApp();
 
   if (!hydrated) {
     return (
@@ -13,6 +13,10 @@ export default function IndexScreen() {
         <ActivityIndicator color={theme.colors.accent} size="large" />
       </View>
     );
+  }
+
+  if (!onboardingDone) {
+    return <Redirect href="/onboarding" />;
   }
 
   return <Redirect href="/(tabs)/chat" />;

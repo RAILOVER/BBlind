@@ -23,6 +23,8 @@ const STORAGE_KEY = 'bblind_state_v1';
 interface AppContextValue {
   hydrated: boolean;
   isDemoMode: boolean;
+  onboardingDone: boolean;
+  completeOnboarding: () => void;
   waitlistEnabled: boolean;
   setWaitlistEnabled: (enabled: boolean) => void;
 
@@ -126,6 +128,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const envWaitlist = process.env.EXPO_PUBLIC_WAITLIST_ENABLED === 'true';
 
   const [hydrated, setHydrated] = useState(false);
+  const [onboardingDone, setOnboardingDone] = useState(false);
   const [waitlistEnabled, setWaitlistEnabled] = useState<boolean>(envWaitlist);
   const [waitlistEntry, setWaitlistEntry] = useState<WaitlistEntry | null>(null);
   const [user, setUser] = useState<UserProfile | null>(() => makeGuestProfile());
@@ -152,6 +155,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           const parsed = JSON.parse(raw);
           if (parsed.waitlistEntry) setWaitlistEntry(parsed.waitlistEntry);
           if (parsed.user) setUser(parsed.user);
+          if (parsed.onboardingDone) setOnboardingDone(true);
           if (Array.isArray(parsed.contacts)) setContacts(parsed.contacts);
           if (Array.isArray(parsed.blockedUserIds)) setBlockedUserIds(parsed.blockedUserIds);
           if (Array.isArray(parsed.reports)) setReports(parsed.reports);
@@ -170,6 +174,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     AsyncStorage.setItem(
       STORAGE_KEY,
       JSON.stringify({
+        onboardingDone,
         waitlistEntry,
         user,
         contacts,
@@ -177,7 +182,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         reports,
       })
     ).catch(() => {});
-  }, [hydrated, waitlistEntry, user, contacts, blockedUserIds, reports]);
+  }, [hydrated, onboardingDone, waitlistEntry, user, contacts, blockedUserIds, reports]);
+
+  const completeOnboarding = useCallback(() => {
+    setOnboardingDone(true);
+  }, []);
 
   useEffect(() => {
     if (user?.id) {
@@ -733,6 +742,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     () => ({
       hydrated,
       isDemoMode: !isSupabaseConfigured,
+      onboardingDone,
+      completeOnboarding,
       waitlistEnabled,
       setWaitlistEnabled,
       waitlistEntry,
@@ -771,6 +782,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }),
     [
       hydrated,
+      onboardingDone,
+      completeOnboarding,
       waitlistEnabled,
       waitlistEntry,
       joinWaitlist,
