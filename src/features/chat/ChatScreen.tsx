@@ -1,0 +1,930 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  FlatList,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
+import { router } from 'expo-router';
+import { LinearGradient } from 'expo-linear-gradient';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Avatar3D } from '@/features/avatar/Avatar3D';
+import { AvatarThumb } from '@/features/avatar/AvatarThumb';
+import { normalizeAvatar, type AvatarMood } from '@/features/avatar/types';
+import { useRoom } from '@/hooks/useRoom';
+import { frenchError } from '@/lib/errors';
+import { useSessionStore } from '@/stores/session';
+import { useProfileStore } from '@/stores/profile';
+import { endRoom } from '@/services/match';
+import {
+  blockUser,
+  reportUser,
+  type ReportReason,
+} from '@/services/moderation';
+import {
+  removeContact,
+  requestContact,
+  requestReveal,
+  consumeRevealCredit,
+  sendMessage,
+  type Message,
+} from '@/services/chat';
+import {
+  loadOwnPhotos,
+  loadVisiblePhotos,
+  type Photo,
+} from '@/services/photos';
+import { Button } from '@/ui/Button';
+import { Chip } from '@/ui/Chip';
+import { Icon } from '@/ui/Icons';
+import { Input } from '@/ui/Input';
+import { Text } from '@/ui/Text';
+import { useToast } from '@/ui/Toast';
+import { colors, radii } from '@/ui/theme';
+import { RevealPanel } from '@/features/reveal/RevealPanel';
+
+interface ChatScreenProps {
+  roomId: string;
+  contactMode?: boolean;
+}
+
+const reactions: { mood: 'happy' | 'laugh' | 'love' | 'shock' | 'wink'; label: string }[] = [
+  { mood: 'happy', label: 'Joie' },
+  { mood: 'laugh', label: 'Rire' },
+  { mood: 'love', label: 'Cœur' },
+  { mood: 'shock', label: 'Surprise' },
+  { mood: 'wink', label: 'Clin d’œil' },
+];
+
+const reportReasons: { value: ReportReason; label: string }[] = [
+  { value: 'harassment', label: 'Harcèlement' },
+  { value: 'sexual', label: 'Contenu sexuel' },
+  { value: 'hate', label: 'Haine' },
+  { value: 'spam', label: 'Spam' },
+  { value: 'underage', label: 'Mineur·e' },
+  { value: 'other', label: 'Autre' },
+];
+
+type DialogAction = 'next' | 'leave' | 'block' | 'remove' | null;
+type RevealVariant = 'mutual' | 'paid' | 'photos';
+
+function formatTime(value: string) {
+  return new Date(value).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+}
+
+function MessageBubble({
+  item,
+  own,
+  grouped,
+  showTime,
+}: {
+  item: Message;
+  own: boolean;
+  grouped: boolean;
+  showTime: boolean;
+}) {
+  return (
+    <View style={[styles.messageRow, own && styles.messageRowOwn, grouped && styles.messageGrouped]}>
+      {own ? (
+        <LinearGradient
+          colors={colors.brand}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={[styles.bubble, styles.bubbleOwn]}
+        >
+          <Text variant="body" color="#FFFFFF">{item.body}</Text>
+        </LinearGradient>
+      ) : (
+        <View style={[styles.bubble, styles.bubblePartner]}>
+          <Text variant="body">{item.body}</Text>
+        </View>
+      )}
+      {showTime ? (
+        <Text variant="caption" color="#A3A1AC" style={own ? styles.timeOwn : styles.timePartner}>
+          {formatTime(item.created_at)}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+function Sheet({
+  visible,
+  children,
+  onClose,
+}: React.PropsWithChildren<{ visible: boolean; onClose: () => void }>) {
+  return (
+    <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose}>
+      <Pressable style={styles.sheetOverlay} onPress={onClose}>
+        <Pressable style={styles.sheet} onPress={(event) => event.stopPropagation()}>
+          {children}
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
+export function ChatScreen({ roomId, contactMode = false }: ChatScreenProps) {
+  const userId = useSessionStore((state) => state.userId);
+  const profile = useProfileStore((state) => state.profile);
+  const refreshProfile = useProfileStore((state) => state.load);
+  const { show } = useToast();
+  const {
+    room,
+    partner,
+    messages,
+    reaction,
+    loading,
+    error,
+    countdown,
+    appendMessage,
+    updateRoom,
+  } = useRoom(roomId, userId ?? '');
+  const [draft, setDraft] = useState('');
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reason, setReason] = useState<ReportReason>('harassment');
+  const [details, setDetails] = useState('');
+  const [dialog, setDialog] = useState<DialogAction>(null);
+  const [busy, setBusy] = useState(false);
+  const [revealVariant, setRevealVariant] = useState<RevealVariant>('mutual');
+  const [revealVisible, setRevealVisible] = useState(false);
+  const [revealLoading, setRevealLoading] = useState(false);
+  const [partnerPhotos, setPartnerPhotos] = useState<Photo[]>([]);
+  const [ownPhotos, setOwnPhotos] = useState<Photo[]>([]);
+  const [loadedRevealAt, setLoadedRevealAt] = useState<string | null>(null);
+
+  const partnerId = room
+    ? room.user_a === userId
+      ? room.user_b
+      : room.user_a
+    : null;
+  const partnerName = partner?.username ?? 'Cette personne';
+  const ownAvatar = normalizeAvatar(profile?.avatar);
+  const partnerAvatar = normalizeAvatar(partner?.avatar);
+  const ownRequestedReveal = room
+    ? room.user_a === userId
+      ? room.reveal_a
+      : room.reveal_b
+    : false;
+  const partnerRequestedReveal = room
+    ? room.user_a === userId
+      ? room.reveal_b
+      : room.reveal_a
+    : false;
+  const ownRequestedContact = room
+    ? room.user_a === userId
+      ? room.contact_a
+      : room.contact_b
+    : false;
+  const isContact = Boolean(room?.contact_a && room.contact_b);
+  const canChat = Boolean(room && (room.status === 'active' || isContact));
+  const textMessages = useMemo(
+    () => messages.filter((message) => message.kind === 'text'),
+    [messages]
+  );
+  const partnerMood: AvatarMood =
+    reaction && reaction.senderId === partnerId ? reaction.mood : 'idle';
+  const ownMood: AvatarMood = reaction && reaction.senderId === userId ? reaction.mood : 'idle';
+
+  useEffect(() => {
+    if (!room?.revealed_at || countdown !== 0 || !partnerId || !userId) return;
+    if (loadedRevealAt === room.revealed_at) return;
+    let active = true;
+    void Promise.all([loadVisiblePhotos(partnerId), loadOwnPhotos(userId)])
+      .then(([partnerVisible, ownVisible]) => {
+        if (!active) return;
+        setRevealVariant('mutual');
+        setPartnerPhotos(partnerVisible);
+        setOwnPhotos(ownVisible);
+        setLoadedRevealAt(room.revealed_at);
+        setRevealVisible(true);
+      })
+      .catch((error) => {
+        if (active) show(frenchError(error));
+      })
+    return () => {
+      active = false;
+    };
+  }, [countdown, loadedRevealAt, partnerId, room?.revealed_at, show, userId]);
+
+  const handleSend = useCallback(async () => {
+    const body = draft.trim();
+    if (!body || !canChat) return;
+    setDraft('');
+    try {
+      const message = await sendMessage(roomId, body);
+      appendMessage(message);
+      if (message.flagged) show('Ton message a été masqué pour respecter les règles.');
+    } catch (error) {
+      setDraft(body);
+      show(frenchError(error));
+    }
+  }, [appendMessage, canChat, draft, roomId, show]);
+
+  const sendReaction = async (mood: 'happy' | 'laugh' | 'love' | 'shock' | 'wink') => {
+    if (!canChat) return;
+    try {
+      const message = await sendMessage(roomId, mood, 'reaction');
+      appendMessage(message);
+    } catch (error) {
+      show(frenchError(error));
+    }
+  };
+
+  const reveal = async () => {
+    if (!room) return;
+    setRevealVariant('mutual');
+    try {
+      updateRoom(await requestReveal(roomId));
+    } catch (error) {
+      show(frenchError(error));
+    }
+  };
+
+  const openPaidPhoto = async () => {
+    if (!room || !partnerId || !userId) return;
+    if ((profile?.reveal_credits ?? 0) <= 0) {
+      show('Achète un crédit Reveal dans la boutique.');
+      router.push('/(tabs)/shop');
+      return;
+    }
+    setRevealVariant('paid');
+    setRevealLoading(true);
+    setRevealVisible(true);
+    try {
+      await consumeRevealCredit(roomId);
+      const photos = await loadVisiblePhotos(partnerId);
+      setPartnerPhotos(photos.slice(0, 1));
+      setOwnPhotos([]);
+      await refreshProfile(userId);
+    } catch (error) {
+      setRevealVisible(false);
+      if (String(error).includes('no_credits')) {
+        show('Achète un crédit Reveal dans la boutique.');
+        router.push('/(tabs)/shop');
+      } else {
+        show(frenchError(error));
+      }
+    } finally {
+      setRevealLoading(false);
+    }
+  };
+
+  const openContactPhotos = async () => {
+    if (!partnerId || !userId) return;
+    setRevealVariant('photos');
+    setRevealVisible(true);
+    setRevealLoading(true);
+    try {
+      const [partnerVisible, ownVisible] = await Promise.all([
+        loadVisiblePhotos(partnerId),
+        loadOwnPhotos(userId),
+      ]);
+      setPartnerPhotos(partnerVisible);
+      setOwnPhotos(ownVisible);
+    } catch (error) {
+      show(frenchError(error));
+      setRevealVisible(false);
+    } finally {
+      setRevealLoading(false);
+    }
+  };
+
+  const keepContact = async () => {
+    if (isContact) return;
+    try {
+      updateRoom(await requestContact(roomId));
+    } catch (error) {
+      show(frenchError(error));
+    }
+  };
+
+  const nextEncounter = async () => {
+    if (!room) return;
+    setBusy(true);
+    try {
+      if (room.status === 'active') await endRoom(roomId);
+      router.replace('/match');
+    } catch (error) {
+      show(frenchError(error));
+    } finally {
+      setBusy(false);
+      setDialog(null);
+    }
+  };
+
+  const handleBack = () => {
+    if (room?.status === 'active' && !contactMode && !isContact) {
+      setDialog('leave');
+      return;
+    }
+    router.back();
+  };
+
+  const confirmAction = async () => {
+    if (!dialog) return;
+    if (dialog === 'next') {
+      await nextEncounter();
+      return;
+    }
+    if (dialog === 'leave') {
+      setBusy(true);
+      try {
+        if (room?.status === 'active') await endRoom(roomId);
+        router.back();
+      } catch (error) {
+        show(frenchError(error));
+      } finally {
+        setBusy(false);
+        setDialog(null);
+      }
+      return;
+    }
+    if (dialog === 'block' && partnerId) {
+      setBusy(true);
+      try {
+        await blockUser(partnerId);
+        show(`${partnerName} a été bloqué·e.`);
+        router.replace('/(tabs)');
+      } catch (error) {
+        show(frenchError(error));
+      } finally {
+        setBusy(false);
+        setDialog(null);
+      }
+      return;
+    }
+    if (dialog === 'remove') {
+      setBusy(true);
+      try {
+        await removeContact(roomId);
+        show('Contact supprimé.');
+        router.replace('/(tabs)/contacts');
+      } catch (error) {
+        show(frenchError(error));
+      } finally {
+        setBusy(false);
+        setDialog(null);
+      }
+    }
+  };
+
+  const submitReport = async () => {
+    if (!partnerId) return;
+    setBusy(true);
+    try {
+      await reportUser(partnerId, roomId, reason, details.trim());
+      show('Merci. Ton signalement a été transmis à notre équipe.');
+      setReportOpen(false);
+      setDetails('');
+    } catch (error) {
+      show(frenchError(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleNextPress = () => {
+    if (room?.status === 'active') setDialog('next');
+    else void nextEncounter();
+  };
+
+  const revealLabel = room?.revealed_at
+    ? 'Photos révélées'
+    : ownRequestedReveal
+      ? `En attente de ${partnerName}…`
+      : partnerRequestedReveal
+        ? `${partnerName} veut se révéler`
+        : 'Reveal';
+
+  if (loading) {
+    return (
+      <SafeAreaView style={styles.loadingScreen}>
+        <ActivityIndicator color={colors.ink} />
+      </SafeAreaView>
+    );
+  }
+  if (!room) {
+    return (
+      <SafeAreaView style={styles.loadingScreen}>
+        <Text variant="body" align="center" color={colors.muted}>
+          {error ? frenchError(error) : 'Cette conversation est introuvable.'}
+        </Text>
+        <Button title="Retour" kind="outline" onPress={() => router.back()} style={styles.backButton} />
+      </SafeAreaView>
+    );
+  }
+
+  return (
+    <SafeAreaView edges={['top', 'bottom']} style={styles.screen}>
+      <View style={styles.header}>
+        <Pressable accessibilityRole="button" onPress={handleBack} style={styles.headerIcon}>
+          <Icon name="back" />
+        </Pressable>
+        <View style={styles.pair}>
+          <Avatar3D spec={ownAvatar} mood={ownMood} size={56} />
+          <Avatar3D spec={partnerAvatar} mood={partnerMood} size={56} />
+        </View>
+        <View style={styles.partnerInfo}>
+          <Text variant="caption" style={styles.partnerName} numberOfLines={1}>{partnerName}</Text>
+          <View style={styles.statusLine}>
+            <View style={[styles.statusDot, room.status === 'active' && styles.statusDotActive]} />
+            <Text variant="caption" color={colors.muted}>
+              {room.status === 'active' ? 'En ligne' : 'Parti·e'}
+            </Text>
+          </View>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setMenuOpen(true)}
+          style={styles.headerIcon}
+        >
+          <Icon name="more" />
+        </Pressable>
+      </View>
+
+      {room.status !== 'active' && !isContact ? (
+        <View style={styles.endedBanner}>
+          <Text variant="caption" color="#7D3B48">
+            Cette rencontre est terminée. Tu peux en lancer une nouvelle.
+          </Text>
+        </View>
+      ) : null}
+
+      <FlatList
+        inverted
+        data={textMessages}
+        keyExtractor={(item) => item.id}
+        renderItem={({ item, index }) => {
+          const older = textMessages[index + 1];
+          const grouped = older?.sender_id === item.sender_id;
+          return (
+            <MessageBubble
+              item={item}
+              own={item.sender_id === userId}
+              grouped={grouped}
+              showTime={!grouped}
+            />
+          );
+        }}
+        contentContainerStyle={styles.messages}
+        keyboardShouldPersistTaps="handled"
+        ListEmptyComponent={
+          <View style={styles.emptyMessages}>
+            <Text variant="body" color={colors.muted} align="center">
+              Le début d’une belle conversation.
+            </Text>
+          </View>
+        }
+      />
+
+      <View style={styles.footer}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.reactionBar}
+        >
+          {reactions.map((item) => (
+            <Pressable
+              key={item.mood}
+              accessibilityRole="button"
+              disabled={!canChat}
+              onPress={() => void sendReaction(item.mood)}
+              style={[styles.reaction, !canChat && styles.disabled]}
+            >
+              <AvatarThumb spec={{ ...partnerAvatar, eyewear: 'none', headwear: 'none' }} size={24} />
+              <Text variant="caption">{item.label}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+
+        <View style={styles.inputRow}>
+          <Input
+            value={draft}
+            onChangeText={setDraft}
+            placeholder={canChat ? 'Écrire un message' : 'Conversation terminée'}
+            editable={canChat}
+            returnKeyType="send"
+            onSubmitEditing={() => void handleSend()}
+            maxLength={1000}
+            style={styles.messageInput}
+          />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Envoyer"
+            disabled={!canChat || !draft.trim()}
+            onPress={() => void handleSend()}
+            style={[styles.sendButton, (!canChat || !draft.trim()) && styles.disabled]}
+          >
+            <Icon name="send" size={20} color="#FFFFFF" />
+          </Pressable>
+        </View>
+
+        <View style={styles.actions}>
+          {contactMode || isContact ? (
+            <Button
+              title="Voir les photos"
+              kind="outline"
+              onPress={() => void openContactPhotos()}
+              style={styles.primaryAction}
+            />
+          ) : room.status === 'active' ? (
+            <Button
+              title={revealLabel}
+              kind="gradient"
+              onPress={() => void reveal()}
+              disabled={ownRequestedReveal || Boolean(room.revealed_at)}
+              style={styles.primaryAction}
+            />
+          ) : (
+            <Button
+              title="Lancer une autre rencontre"
+              kind="outline"
+              onPress={handleNextPress}
+              loading={busy}
+              style={styles.primaryAction}
+            />
+          )}
+          {!contactMode && !isContact && room.status === 'active' ? (
+            <Button
+              title="Next"
+              kind="outline"
+              compact
+              onPress={handleNextPress}
+              style={styles.nextButton}
+            />
+          ) : null}
+        </View>
+
+        {!contactMode && !isContact && room.status === 'active' && !partnerRequestedReveal ? (
+          <Pressable onPress={() => void openPaidPhoto()} style={styles.creditLink}>
+            <Text variant="caption" color={colors.muted}>
+              Voir 1 photo · {profile?.reveal_credits ?? 0} crédit
+              {(profile?.reveal_credits ?? 0) === 1 ? '' : 's'}
+            </Text>
+          </Pressable>
+        ) : null}
+      </View>
+
+      <Sheet visible={menuOpen} onClose={() => setMenuOpen(false)}>
+        <View style={styles.sheetHandle} />
+        <Text variant="heading" style={styles.sheetTitle}>Options de conversation</Text>
+        {contactMode || isContact ? (
+          <Pressable
+            onPress={() => {
+              setMenuOpen(false);
+              setDialog('remove');
+            }}
+            style={styles.sheetAction}
+          >
+            <Text variant="body" color={colors.danger}>Supprimer ce contact</Text>
+          </Pressable>
+        ) : (
+          <>
+            <Pressable
+              onPress={() => {
+                setMenuOpen(false);
+                setReportOpen(true);
+              }}
+              style={styles.sheetAction}
+            >
+              <Icon name="shield" size={20} color={colors.danger} />
+              <Text variant="body" color={colors.danger}>Signaler cette personne</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => {
+                setMenuOpen(false);
+                setDialog('block');
+              }}
+              style={styles.sheetAction}
+            >
+              <Icon name="close" size={20} color={colors.danger} />
+              <Text variant="body" color={colors.danger}>Bloquer cette personne</Text>
+            </Pressable>
+          </>
+        )}
+        <Button title="Fermer" kind="soft" onPress={() => setMenuOpen(false)} style={styles.sheetButton} />
+      </Sheet>
+
+      <Sheet visible={reportOpen} onClose={() => setReportOpen(false)}>
+        <View style={styles.sheetHandle} />
+        <Text variant="heading" style={styles.sheetTitle}>Signaler une personne</Text>
+        <Text variant="caption" color={colors.muted} style={styles.reportHint}>
+          Notre équipe examine chaque signalement avec attention.
+        </Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.reasonList}>
+          {reportReasons.map((item) => (
+            <Chip
+              key={item.value}
+              label={item.label}
+              active={reason === item.value}
+              onPress={() => setReason(item.value)}
+            />
+          ))}
+        </ScrollView>
+        <Input
+          value={details}
+          onChangeText={setDetails}
+          placeholder="Détails (facultatif)"
+          multiline
+          maxLength={500}
+          style={styles.reportInput}
+        />
+        <Button title="Envoyer le signalement" onPress={() => void submitReport()} loading={busy} />
+      </Sheet>
+
+      <Modal
+        transparent
+        visible={dialog !== null}
+        animationType="fade"
+        onRequestClose={() => setDialog(null)}
+      >
+        <View style={styles.dialogOverlay}>
+          <View style={styles.dialog}>
+            <Text variant="heading">{dialog === 'block' ? 'Bloquer cette personne ?' : dialog === 'remove' ? 'Supprimer ce contact ?' : dialog === 'leave' ? 'Quitter la rencontre ?' : 'Passer à une autre rencontre ?'}</Text>
+            <Text variant="body" color={colors.muted} style={styles.dialogText}>
+              {dialog === 'block'
+                ? 'Cette personne ne pourra plus te contacter et la rencontre sera terminée.'
+                : dialog === 'remove'
+                  ? 'Cette personne disparaîtra de tes contacts.'
+                  : 'La conversation sera terminée. Tu pourras chercher quelqu’un d’autre.'}
+            </Text>
+            <Button
+              title={
+                dialog === 'block'
+                  ? 'Bloquer'
+                  : dialog === 'remove'
+                    ? 'Supprimer le contact'
+                    : dialog === 'leave'
+                      ? 'Quitter'
+                      : 'Passer à la suite'
+              }
+              onPress={() => void confirmAction()}
+              loading={busy}
+              style={styles.dialogButton}
+            />
+            <Button title="Annuler" kind="soft" onPress={() => setDialog(null)} disabled={busy} />
+          </View>
+        </View>
+      </Modal>
+
+      <RevealPanel
+        countdown={revealVariant === 'mutual' ? countdown : null}
+        visible={revealVisible}
+        loading={revealLoading}
+        variant={revealVariant}
+        partnerName={partnerName}
+        partnerPhotos={partnerPhotos}
+        ownPhotos={ownPhotos}
+        isContact={isContact}
+        contactPending={ownRequestedContact}
+        onKeepContact={() => void keepContact()}
+        onClose={() => setRevealVisible(false)}
+      />
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
+  loadingScreen: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+    gap: 14,
+    backgroundColor: colors.background,
+  },
+  backButton: {
+    width: 180,
+  },
+  header: {
+    minHeight: 78,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.line,
+  },
+  headerIcon: {
+    width: 38,
+    height: 38,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 20,
+    backgroundColor: colors.surface,
+  },
+  pair: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginLeft: 2,
+  },
+  partnerInfo: {
+    flex: 1,
+    minWidth: 0,
+  },
+  partnerName: {
+    color: colors.ink,
+  },
+  statusLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 2,
+  },
+  statusDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 4,
+    backgroundColor: '#C7C5CE',
+  },
+  statusDotActive: {
+    backgroundColor: colors.success,
+  },
+  endedBanner: {
+    marginHorizontal: 16,
+    marginTop: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 15,
+    backgroundColor: '#FFF0F1',
+  },
+  messages: {
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+    flexGrow: 1,
+    justifyContent: 'flex-end',
+  },
+  emptyMessages: {
+    paddingVertical: 18,
+  },
+  messageRow: {
+    alignSelf: 'flex-start',
+    maxWidth: '82%',
+    marginTop: 12,
+  },
+  messageRowOwn: {
+    alignSelf: 'flex-end',
+    alignItems: 'flex-end',
+  },
+  messageGrouped: {
+    marginTop: 4,
+  },
+  bubble: {
+    paddingHorizontal: 16,
+    paddingVertical: 11,
+    borderRadius: 22,
+  },
+  bubblePartner: {
+    backgroundColor: colors.partnerBubble,
+    borderBottomLeftRadius: 7,
+  },
+  bubbleOwn: {
+    borderBottomRightRadius: 7,
+  },
+  timeOwn: {
+    marginRight: 5,
+    marginTop: 4,
+  },
+  timePartner: {
+    marginLeft: 5,
+    marginTop: 4,
+  },
+  footer: {
+    paddingTop: 8,
+    paddingHorizontal: 15,
+    paddingBottom: 8,
+    borderTopWidth: 1,
+    borderTopColor: colors.line,
+    backgroundColor: colors.background,
+  },
+  reactionBar: {
+    gap: 8,
+    paddingBottom: 10,
+  },
+  reaction: {
+    minHeight: 38,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    borderRadius: 20,
+    backgroundColor: colors.surface,
+  },
+  inputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  messageInput: {
+    flex: 1,
+    minHeight: 50,
+    maxHeight: 92,
+    paddingVertical: 12,
+  },
+  sendButton: {
+    width: 48,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 24,
+    backgroundColor: colors.ink,
+  },
+  disabled: {
+    opacity: 0.45,
+  },
+  actions: {
+    flexDirection: 'row',
+    gap: 9,
+    marginTop: 12,
+  },
+  primaryAction: {
+    flex: 1,
+  },
+  nextButton: {
+    minWidth: 94,
+  },
+  creditLink: {
+    alignItems: 'center',
+    paddingTop: 9,
+  },
+  sheetOverlay: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(17,17,24,0.35)',
+  },
+  sheet: {
+    paddingHorizontal: 22,
+    paddingTop: 12,
+    paddingBottom: 28,
+    borderTopLeftRadius: 30,
+    borderTopRightRadius: 30,
+    backgroundColor: colors.background,
+  },
+  sheetHandle: {
+    alignSelf: 'center',
+    width: 38,
+    height: 4,
+    borderRadius: 3,
+    backgroundColor: '#D9D7DE',
+    marginBottom: 18,
+  },
+  sheetTitle: {
+    marginBottom: 16,
+  },
+  sheetAction: {
+    minHeight: 52,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderBottomColor: colors.line,
+    borderBottomWidth: 1,
+  },
+  sheetButton: {
+    marginTop: 16,
+  },
+  reportHint: {
+    marginTop: -8,
+    marginBottom: 12,
+  },
+  reasonList: {
+    gap: 8,
+    paddingVertical: 6,
+  },
+  reportInput: {
+    minHeight: 88,
+    textAlignVertical: 'top',
+    marginTop: 14,
+    marginBottom: 14,
+  },
+  dialogOverlay: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+    backgroundColor: 'rgba(17,17,24,0.48)',
+  },
+  dialog: {
+    width: '100%',
+    maxWidth: 340,
+    padding: 22,
+    borderRadius: radii.card,
+    backgroundColor: colors.background,
+  },
+  dialogText: {
+    marginTop: 10,
+    marginBottom: 20,
+  },
+  dialogButton: {
+    marginBottom: 10,
+  },
+});

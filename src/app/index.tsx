@@ -1,32 +1,28 @@
 import React from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
 import { Redirect } from 'expo-router';
-import { useApp } from '@/store/AppContext';
-import { theme } from '@/theme';
+import { useSessionStore } from '@/stores/session';
+import { useProfileStore } from '@/stores/profile';
+import { isGeneratedUsername } from '@/services/profile';
 
-export default function IndexScreen() {
-  const { hydrated, onboardingDone } = useApp();
+export default function IndexRoute() {
+  const sessionReady = useSessionStore((state) => state.ready);
+  const userId = useSessionStore((state) => state.userId);
+  const profile = useProfileStore((state) => state.profile);
+  const loading = useProfileStore((state) => state.loading);
 
-  if (!hydrated) {
+  if (!sessionReady || loading) {
     return (
-      <View style={styles.loader}>
-        <ActivityIndicator color={theme.colors.accent} size="large" />
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF' }}>
+        <ActivityIndicator color="#111118" />
       </View>
     );
   }
-
-  if (!onboardingDone) {
-    return <Redirect href="/onboarding" />;
+  if (!userId || !profile || !profile.terms_accepted_at) {
+    return <Redirect href="/(onboarding)/welcome" />;
   }
-
-  return <Redirect href="/(tabs)/chat" />;
+  if (isGeneratedUsername(profile.username)) {
+    return <Redirect href="/(onboarding)/avatar" />;
+  }
+  return <Redirect href="/(tabs)" />;
 }
-
-const styles = StyleSheet.create({
-  loader: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: theme.colors.paper,
-  },
-});

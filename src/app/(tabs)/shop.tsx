@@ -1,186 +1,319 @@
-import React, { useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
-import { InkBadge, InkButton, InkCard, PaperGrain } from '@/components/InkUI';
-import { PersepolisAvatar } from '@/components/PersepolisAvatar';
-import { SKINS_CATALOG } from '@/data/skins';
-import { useApp } from '@/store/AppContext';
-import { theme } from '@/theme';
-import { AvatarConfig, SkinItem } from '@/types';
+import { Avatar3D } from '@/features/avatar/Avatar3D';
+import { normalizeAvatar, type AvatarSpec } from '@/features/avatar/types';
+import { purchaseAndWait, loadProductPrice, purchasesAvailable } from '@/lib/purchases';
+import { frenchError } from '@/lib/errors';
+import { useSessionStore } from '@/stores/session';
+import { useProfileStore } from '@/stores/profile';
+import { useSkinsStore } from '@/stores/skins';
+import { Button } from '@/ui/Button';
+import { Card } from '@/ui/Card';
+import { Chip } from '@/ui/Chip';
+import { Icon } from '@/ui/Icons';
+import { Screen } from '@/ui/Screen';
+import { Text } from '@/ui/Text';
+import { useToast } from '@/ui/Toast';
+import { colors } from '@/ui/theme';
+import type { Skin } from '@/services/skins';
+
+const parts: { value: string; label: string }[] = [
+  { value: 'skin', label: 'Peau' },
+  { value: 'hair', label: 'Cheveux' },
+  { value: 'hairColor', label: 'Couleur' },
+  { value: 'eyewear', label: 'Lunettes' },
+  { value: 'headwear', label: 'Tête' },
+  { value: 'top', label: 'Haut' },
+  { value: 'topColor', label: 'Couleur haut' },
+];
+
+function unlockDescription(skin: Skin) {
+  if (skin.unlock === 'referral') return `Débloqué à ${skin.referral_tier} parrainages`;
+  return skin.product_id ? 'Style premium' : 'Disponible bientôt';
+}
 
 export default function ShopScreen() {
-  const { user, buySkin, equipSkin, setWaitlistEnabled } = useApp();
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const userId = useSessionStore((state) => state.userId);
+  const profile = useProfileStore((state) => state.profile);
+  const updateProfile = useProfileStore((state) => state.update);
+  const catalog = useSkinsStore((state) => state.catalog);
+  const ownedSkinIds = useSkinsStore((state) => state.ownedSkinIds);
+  const reloadSkins = useSkinsStore((state) => state.load);
+  const reloadProfile = useProfileStore((state) => state.load);
+  const { show } = useToast();
+  const [selectedPart, setSelectedPart] = useState<string | null>(null);
+  const [previewOverride, setPreviewOverride] = useState<AvatarSpec | null>(null);
+  const preview = previewOverride ?? normalizeAvatar(profile?.avatar);
+  const [prices, setPrices] = useState<Record<string, string>>({});
+  const [busyProduct, setBusyProduct] = useState<string | null>(null);
+  const part = selectedPart ?? catalog[0]?.part ?? parts[0].value;
 
-  if (!user) return null;
+  useEffect(() => {
+    if (!userId || !purchasesAvailable()) return;
+    const products = [...new Set(['bblind_reveal_1', ...catalog.map((item) => item.product_id).filter(Boolean)])] as string[];
+    let active = true;
+    void Promise.all(
+      products.map(async (productId) => [productId, await loadProductPrice(userId, productId).catch(() => null)] as const)
+    ).then((results) => {
+      if (active) setPrices(Object.fromEntries(results.filter((item): item is readonly [string, string] => Boolean(item[1]))));
+    });
+    return () => {
+      active = false;
+    };
+  }, [catalog, userId]);
 
-  const isEquipped = (skin: SkinItem) => {
-    return (user.avatar as any)[skin.category] === skin.partId;
-  };
+  const skins = useMemo(() => catalog.filter((skin) => skin.part === part), [catalog, part]);
 
-  const handleAction = async (skin: SkinItem) => {
-    const owned = user.ownedSkinIds.includes(skin.id);
-    if (owned) {
-      await equipSkin(skin.id);
-      return;
-    }
-
-    if (skin.unlockType === 'referral' && user.referralCount < (skin.referralTier ?? 3)) {
-      Alert.alert(
-        `Palier ${skin.tierLabel}`,
-        `Skin édition spéciale (${skin.referralTier} amis invités).`
-      );
-      return;
-    }
-
-    setBusyId(skin.id);
+  const equip = async (skin: Skin) => {
+    if (!userId || !profile) return;
     try {
-      const res = await buySkin(skin.id);
-      if (res.success) {
-        await equipSkin(skin.id);
-        Alert.alert('Skin débloqué !', `${skin.name} est maintenant équipé sur ton avatar.`);
-      } else {
-        Alert.alert('Achat impossible', res.error ?? 'Erreur inconnue.');
-      }
-    } finally {
-      setBusyId(null);
+      const avatar = { ...preview, [skin.part]: skin.value } as AvatarSpec;
+      await updateProfile(userId, { avatar });
+      setPreviewOverride(avatar);
+      show(`${skin.name} équipé.`);
+    } catch (error) {
+      show(frenchError(error));
     }
   };
 
-  const referralSkins = SKINS_CATALOG.filter((s) => s.unlockType === 'referral');
-  const iapSkins = SKINS_CATALOG.filter((s) => s.unlockType === 'iap');
+  const purchase = async (productId: string, skin?: Skin) => {
+    if (!userId) return;
+    if (!purchasesAvailable()) {
+      show('Achats bientôt disponibles.');
+      return;
+    }
+    setBusyProduct(productId);
+    const startingCredits = profile?.reveal_credits ?? 0;
+    try {
+      const result = await purchaseAndWait(userId, productId, async () => {
+        if (skin) {
+          await reloadSkins(userId);
+          return useSkinsStore.getState().ownedSkinIds.includes(skin.id);
+        }
+        await reloadProfile(userId);
+        return (useProfileStore.getState().profile?.reveal_credits ?? 0) > startingCredits;
+      });
+      if (result === 'granted') {
+        show('Achat confirmé, merci !');
+        await Promise.all([reloadProfile(userId), reloadSkins(userId)]);
+      } else if (result === 'pending') {
+        show('Ton achat sera crédité dès sa confirmation.');
+      } else {
+        show('Achats bientôt disponibles.');
+      }
+    } catch (error) {
+      const message = String(error);
+      if (!message.includes('PURCHASE_CANCELLED')) show(frenchError(error));
+    } finally {
+      setBusyProduct(null);
+    }
+  };
 
-  const renderSkinCard = (skin: SkinItem) => {
-    const owned = user.ownedSkinIds.includes(skin.id);
-    const equipped = isEquipped(skin);
-    const previewConfig: AvatarConfig = {
-      ...user.avatar,
-      [skin.category]: skin.partId,
-    } as AvatarConfig;
-
-    return (
-      <InkCard key={skin.id} style={styles.skinCard}>
-        <View style={styles.skinRow}>
-          <PersepolisAvatar config={previewConfig} size={76} animated={false} />
-          <View style={styles.skinInfo}>
-            <View style={styles.skinHeader}>
-              <Text style={styles.skinName}>{skin.name}</Text>
-              <InkBadge
-                label={
-                  equipped
-                    ? 'ÉQUIPÉ'
-                    : owned
-                      ? 'ACQUIS'
-                      : skin.unlockType === 'referral'
-                        ? `${skin.tierLabel} (${skin.referralTier})`
-                        : skin.priceLabel || 'IAP'
-                }
-                inverted={equipped || owned}
-              />
-            </View>
-            <Text style={styles.skinDesc}>{skin.description}</Text>
-            <InkButton
-              label={
-                equipped
-                  ? 'Équipé ✓'
-                  : owned
-                    ? 'Équiper'
-                    : skin.unlockType === 'referral'
-                      ? `Débloquer (${user.referralCount}/${skin.referralTier} inv.)`
-                      : `Acheter ${skin.priceLabel}`
-              }
-              variant={equipped ? 'secondary' : 'primary'}
-              compact
-              disabled={equipped}
-              loading={busyId === skin.id}
-              onPress={() => handleAction(skin)}
-            />
-          </View>
-        </View>
-      </InkCard>
-    );
+  const updatePreview = (skin: Skin) => {
+    setPreviewOverride((current) => ({
+      ...(current ?? normalizeAvatar(profile?.avatar)),
+      [skin.part]: skin.value,
+    } as AvatarSpec));
   };
 
   return (
-    <SafeAreaView style={styles.safe}>
-      <PaperGrain />
-      <View style={styles.header}>
-        <Text style={styles.title}>BOUTIQUE SKINS</Text>
-        <InkBadge label="REVENUECAT IAP" inverted />
+    <Screen contentStyle={styles.content}>
+      <Text variant="caption" color={colors.muted}>Un peu plus de toi</Text>
+      <Text variant="title" style={styles.title}>La boutique</Text>
+      <View style={styles.previewStage}>
+        <View style={styles.blob} />
+        <Avatar3D spec={preview} size={194} />
       </View>
+      <Card style={styles.creditCard}>
+        <View style={styles.creditRow}>
+          <View style={styles.creditIcon}>
+            <Icon name="sparkle" size={21} color="#ED1876" />
+          </View>
+          <View style={styles.creditText}>
+            <Text variant="heading">Reveal 1 photo</Text>
+            <Text variant="caption" color={colors.muted}>
+              {profile?.reveal_credits ?? 0} crédit{(profile?.reveal_credits ?? 0) === 1 ? '' : 's'} disponible{(profile?.reveal_credits ?? 0) === 1 ? '' : 's'}
+            </Text>
+          </View>
+          <Button
+            title={prices.bblind_reveal_1 ?? 'Acheter'}
+            kind="gradient"
+            compact
+            loading={busyProduct === 'bblind_reveal_1'}
+            onPress={() => void purchase('bblind_reveal_1')}
+          />
+        </View>
+      </Card>
 
-      <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.sectionTitle}>SKINS EXCLUSIFS PARRAINAGE</Text>
-        {referralSkins.map(renderSkinCard)}
-
-        <Text style={[styles.sectionTitle, { marginTop: 12 }]}>
-          COLLECTION ENCRE (MICRO-TRANSACTIONS)
-        </Text>
-        {iapSkins.map(renderSkinCard)}
+      <Text variant="heading" style={styles.sectionTitle}>Personnalise ton avatar</Text>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.partList}
+      >
+        {parts.map((item) => (
+          <Chip
+            key={item.value}
+            label={item.label}
+            active={part === item.value}
+            onPress={() => setSelectedPart(item.value)}
+          />
+        ))}
       </ScrollView>
-    </SafeAreaView>
+
+      <View style={styles.grid}>
+        {skins.map((skin) => {
+          const owned = ownedSkinIds.includes(skin.id);
+          const selected = preview[skin.part as keyof AvatarSpec] === skin.value;
+          const waitingForWebhook = busyProduct === skin.product_id;
+          return (
+            <Pressable
+              key={skin.id}
+              onPress={() => updatePreview(skin)}
+              style={[styles.skinCard, selected && styles.skinSelected]}
+            >
+              <View style={styles.skinIcon}>
+                <Icon
+                  name={skin.unlock === 'referral' && !owned ? 'lock' : 'sparkle'}
+                  size={18}
+                  color={skin.unlock === 'referral' && !owned ? colors.muted : '#ED1876'}
+                />
+              </View>
+              <Text variant="body" style={styles.skinName}>{skin.name}</Text>
+              <Text variant="caption" color={colors.muted} style={styles.skinDescription}>
+                {owned ? 'Débloqué pour toi' : unlockDescription(skin)}
+              </Text>
+              {owned || skin.unlock === 'free' ? (
+                <Button title="Équiper" kind="outline" compact onPress={() => void equip(skin)} style={styles.skinButton} />
+              ) : skin.unlock === 'referral' ? (
+                <Button
+                  title={`À ${skin.referral_tier} parrainages`}
+                  kind="soft"
+                  compact
+                  onPress={() => router.push('/(tabs)/profile')}
+                  style={styles.skinButton}
+                />
+              ) : (
+                <Button
+                  title={prices[skin.product_id ?? ''] ?? 'Acheter'}
+                  kind="gradient"
+                  compact
+                  loading={waitingForWebhook}
+                  onPress={() => skin.product_id && void purchase(skin.product_id, skin)}
+                  style={styles.skinButton}
+                />
+              )}
+            </Pressable>
+          );
+        })}
+      </View>
+      {skins.length === 0 ? (
+        <View style={styles.empty}>
+          <Text variant="body" color={colors.muted} align="center">
+            Aucun style ici pour le moment. Explore les autres catégories.
+          </Text>
+        </View>
+      ) : null}
+      {busyProduct ? (
+        <View style={styles.purchaseHint}>
+          <ActivityIndicator color="#ED1876" />
+          <Text variant="caption" color={colors.muted}>Confirmation du store…</Text>
+        </View>
+      ) : null}
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: {
-    flex: 1,
-    backgroundColor: theme.colors.paper,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: theme.spacing.lg,
-    borderBottomWidth: 2,
-    borderBottomColor: theme.colors.ink,
-    backgroundColor: theme.colors.white,
+  content: {
+    paddingTop: 22,
   },
   title: {
-    fontSize: 22,
-    fontWeight: '900',
-    color: theme.colors.ink,
-    letterSpacing: 1,
+    marginTop: 6,
   },
-  content: {
-    padding: theme.spacing.lg,
-    gap: 12,
-    paddingBottom: 40,
+  previewStage: {
+    height: 212,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 2,
+  },
+  blob: {
+    position: 'absolute',
+    width: 186,
+    height: 164,
+    borderRadius: 95,
+    backgroundColor: colors.pink,
+  },
+  creditCard: {
+    padding: 16,
+    shadowOpacity: 0.04,
+  },
+  creditRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  creditIcon: {
+    width: 42,
+    height: 42,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 21,
+    backgroundColor: '#FFF0F5',
+  },
+  creditText: {
+    flex: 1,
   },
   sectionTitle: {
-    fontSize: 12,
-    fontWeight: '900',
-    color: theme.colors.ink,
-    letterSpacing: 1.2,
+    marginTop: 26,
+  },
+  partList: {
+    gap: 8,
+    paddingVertical: 12,
+  },
+  grid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
   },
   skinCard: {
+    width: '48%',
+    minHeight: 178,
     padding: 14,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: '#FFFFFF',
   },
-  skinRow: {
-    flexDirection: 'row',
-    gap: 14,
+  skinSelected: {
+    borderColor: '#ED1876',
+  },
+  skinIcon: {
+    width: 36,
+    height: 36,
     alignItems: 'center',
-  },
-  skinInfo: {
-    flex: 1,
-    gap: 6,
-  },
-  skinHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
+    justifyContent: 'center',
+    borderRadius: 18,
+    backgroundColor: colors.surface,
+    marginBottom: 10,
   },
   skinName: {
-    fontSize: 15,
-    fontWeight: '900',
-    color: theme.colors.ink,
-    flex: 1,
+    fontWeight: '700',
   },
-  skinDesc: {
-    fontSize: 12,
-    color: theme.colors.inkMuted,
-    lineHeight: 17,
+  skinDescription: {
+    minHeight: 34,
+    marginTop: 3,
+  },
+  skinButton: {
+    marginTop: 8,
+  },
+  empty: {
+    paddingVertical: 28,
+  },
+  purchaseHint: {
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 18,
   },
 });

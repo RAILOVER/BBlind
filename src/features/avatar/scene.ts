@@ -68,6 +68,16 @@ function addCapsule(
   );
 }
 
+function heartShape() {
+  const shape = new THREE.Shape();
+  shape.moveTo(0, -0.32);
+  shape.bezierCurveTo(-0.12, -0.2, -0.37, 0.01, -0.29, 0.18);
+  shape.bezierCurveTo(-0.21, 0.35, -0.04, 0.31, 0, 0.18);
+  shape.bezierCurveTo(0.04, 0.31, 0.21, 0.35, 0.29, 0.18);
+  shape.bezierCurveTo(0.37, 0.01, 0.12, -0.2, 0, -0.32);
+  return shape;
+}
+
 function addHair(head: THREE.Group, style: AvatarSpec['hair'], material: THREE.Material) {
   const cap = () =>
     addMesh(
@@ -150,6 +160,29 @@ function addHair(head: THREE.Group, style: AvatarSpec['hair'], material: THREE.M
 function addEyewear(head: THREE.Group, style: AvatarSpec['eyewear']) {
   if (style === 'none') return;
 
+  if (style === 'heart') {
+    const frame = new THREE.MeshStandardMaterial({
+      color: 0xe94c76,
+      roughness: 0.35,
+      side: THREE.DoubleSide,
+    });
+    const lens = new THREE.MeshStandardMaterial({
+      color: 0xffc4d2,
+      roughness: 0.3,
+      transparent: true,
+      opacity: 0.6,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const shape = heartShape();
+    for (const side of [-1, 1]) {
+      addMesh(head, new THREE.ShapeGeometry(shape), frame, [side * 0.3, 0.08, 0.79], [0.78, 0.78, 1]);
+      addMesh(head, new THREE.ShapeGeometry(shape), lens, [side * 0.3, 0.08, 0.8], [0.59, 0.59, 1]);
+    }
+    addCapsule(head, frame, [0, 0.08, 0.8], 0.12, 0.018, [0, 0, Math.PI / 2]);
+    return;
+  }
+
   const frame = makeMaterial(style === 'visor' ? 0x443c51 : 0x312e3a, 0.28);
   const lens = new THREE.MeshStandardMaterial({
     color: style === 'shades' ? 0x38404b : 0x8cc7e7,
@@ -224,6 +257,16 @@ function addHeadwear(head: THREE.Group, style: AvatarSpec['headwear'], accent: T
     return;
   }
 
+  if (style === 'crown') {
+    const gold = makeMaterial(0xf2c75c, 0.3);
+    addMesh(head, new THREE.BoxGeometry(0.92, 0.16, 0.18), gold, [0, 0.79, 0.08]);
+    for (const x of [-0.34, 0, 0.34]) {
+      addMesh(head, new THREE.ConeGeometry(0.16, 0.38, 4), gold, [x, 1.03, 0.08], [1, 1, 0.62]);
+      addMesh(head, new THREE.SphereGeometry(0.055, 14, 12), makeMaterial(0xe94c76, 0.28), [x, 1.24, 0.08]);
+    }
+    return;
+  }
+
   addMesh(head, new THREE.TorusGeometry(0.57, 0.047, 12, 40), makeMaterial(0xf4c973, 0.26), [0, 1.02, 0], [1, 0.72, 0.68], [Math.PI / 2.15, 0, 0]);
 }
 
@@ -255,6 +298,21 @@ function addTop(root: THREE.Group, spec: AvatarSpec, skinMaterial: THREE.Materia
       addMesh(body, new THREE.SphereGeometry(0.035, 12, 10), lining, [side * 0.29, -1.06, 0.51]);
     }
     addCapsule(body, seam, [0, -1.08, 0.5], 0.38, 0.014, [0, 0, 0]);
+  } else if (spec.top === 'varsity') {
+    const lining = makeMaterial(0xf0dfcf, 0.62);
+    const sleeve = makeMaterial(0xf4edf0, 0.62);
+    const rib = makeMaterial(0x4d3658, 0.62);
+    for (const side of [-1, 1]) {
+      addMesh(body, new THREE.SphereGeometry(0.34, 24, 20), sleeve, [side * 0.49, -0.78, 0.02], [1.18, 0.88, 0.94]);
+      addMesh(body, new THREE.BoxGeometry(0.1, 0.5, 0.035), rib, [side * 0.57, -0.79, 0.43], [1, 1, 0.6]);
+    }
+    addMesh(body, new THREE.BoxGeometry(0.38, 0.62, 0.04), lining, [0, -0.88, 0.49], [1, 1, 0.6]);
+    addCapsule(body, seam, [0, -0.9, 0.53], 0.54, 0.018);
+    addMesh(body, new THREE.SphereGeometry(0.13, 20, 18), rib, [-0.25, -0.77, 0.53], [1, 1, 0.3]);
+    addMesh(body, new THREE.BoxGeometry(0.025, 0.12, 0.015), lining, [-0.25, -0.77, 0.57]);
+    addMesh(body, new THREE.BoxGeometry(0.09, 0.025, 0.015), lining, [-0.25, -0.72, 0.57]);
+    addMesh(body, new THREE.BoxGeometry(0.09, 0.025, 0.015), lining, [-0.25, -0.77, 0.57]);
+    addMesh(body, new THREE.BoxGeometry(0.09, 0.025, 0.015), lining, [-0.25, -0.82, 0.57]);
   } else {
     addMesh(body, new THREE.TorusGeometry(0.3, 0.035, 10, 26), makeMaterial(new THREE.Color(topColors[spec.topColor]).multiplyScalar(0.8)), [0, -0.5, 0], [1, 0.84, 0.86], [Math.PI / 2, 0, 0]);
   }
@@ -266,9 +324,9 @@ function addTop(root: THREE.Group, spec: AvatarSpec, skinMaterial: THREE.Materia
 export function buildAvatarScene(spec: AvatarSpec) {
   const scene = new THREE.Scene();
   scene.background = null;
-  const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 30);
-  camera.position.set(0, 0.05, 4.55);
-  camera.lookAt(0, -0.02, 0);
+  const camera = new THREE.PerspectiveCamera(44, 1, 0.1, 30);
+  camera.position.set(0, 0.06, 5.2);
+  camera.lookAt(0, 0.06, 0);
 
   scene.add(new THREE.HemisphereLight(0xfff4ef, 0x6e5061, 1.45));
   const keyLight = new THREE.DirectionalLight(0xfff8ee, 2.15);
