@@ -38,24 +38,25 @@ function WebAvatar3DCanvas({
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const reactionRef = useRef<AvatarReaction>(reaction);
-  reactionRef.current = reaction;
+
+  useEffect(() => {
+    reactionRef.current = reaction;
+  }, [reaction]);
 
   const pixelSize = Math.min(320, Math.max(160, Math.round(size * 2)));
   const configKey = JSON.stringify(config);
 
-  const [snapshotUri, setSnapshotUri] = useState<string | null>(() =>
-    !animated ? renderAvatar3DSnapshot(config, pixelSize) : null
-  );
-
   // Static 3D snapshot mode (used in Shop / Contacts lists for instant 60fps scroll)
-  useEffect(() => {
-    if (animated) return;
-    setSnapshotUri(renderAvatar3DSnapshot(config, pixelSize));
-  }, [animated, configKey, pixelSize]);
+  const snapshotUri = useMemo(
+    () => (!animated ? renderAvatar3DSnapshot(config, pixelSize) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [animated, configKey, pixelSize]
+  );
 
   // Live animated 3D mode (used in Chat stage & Avatar Creator)
   const builtScene = useMemo(
     () => (animated ? buildAvatar3DScene(config) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [animated, configKey]
   );
 

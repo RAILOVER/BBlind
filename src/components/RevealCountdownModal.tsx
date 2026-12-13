@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Animated, Modal, StyleSheet, Text, View } from 'react-native';
 import { PaperGrain } from '@/components/InkUI';
 import { theme } from '@/theme';
@@ -10,16 +10,13 @@ interface RevealCountdownModalProps {
 
 export function RevealCountdownModal({ visible, onComplete }: RevealCountdownModalProps) {
   const [count, setCount] = useState(3);
-  const scale = useRef(new Animated.Value(0.4)).current;
-  const opacity = useRef(new Animated.Value(0)).current;
+  const [scale] = useState(() => new Animated.Value(0.4));
+  const [opacity] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
-    if (!visible) {
-      setCount(3);
-      return;
-    }
+    if (!visible) return;
 
-    setCount(3);
+    const t0 = setTimeout(() => setCount(3), 0);
     const t1 = setTimeout(() => setCount(2), 950);
     const t2 = setTimeout(() => setCount(1), 1900);
     const t3 = setTimeout(() => {
@@ -27,6 +24,7 @@ export function RevealCountdownModal({ visible, onComplete }: RevealCountdownMod
     }, 2850);
 
     return () => {
+      clearTimeout(t0);
       clearTimeout(t1);
       clearTimeout(t2);
       clearTimeout(t3);
