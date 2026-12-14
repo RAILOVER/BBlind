@@ -41,3 +41,6 @@ google-play-service-account.json
 # generated native folders
 /ios
 /android
+
+# Cozy Chibi source models stay local; runtime models live in private storage
+/assets/avatars/cozy/

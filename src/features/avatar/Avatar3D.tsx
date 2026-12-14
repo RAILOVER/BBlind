@@ -1,125 +1,124 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GLView } from 'expo-gl';
 import * as THREE from 'three';
-import { AppState, PanResponder, StyleSheet, Text, View } from 'react-native';
+import {
+  AppState,
+  PanResponder,
+  StyleProp,
+  StyleSheet,
+  View,
+  ViewStyle,
+} from 'react-native';
 import { useIsFocused } from 'expo-router';
-import { buildAvatarScene } from './scene';
+import { buildAvatarScene, clearAvatarAssetCache, type BuiltAvatarScene } from './scene';
 import type { AvatarMood, AvatarSpec } from './types';
-import { AvatarThumb } from './AvatarThumb';
+import { AvatarPlaceholder } from './AvatarThumb';
 
 type GLContext = Parameters<
   NonNullable<React.ComponentProps<typeof GLView>['onContextCreate']>
 >[0];
 
+export interface AvatarPartnerProps {
+  spec: AvatarSpec;
+  mood?: AvatarMood;
+  speaking?: boolean;
+  voiceLevel?: number;
+}
+
 interface Avatar3DProps {
   spec: AvatarSpec;
   mood?: AvatarMood;
   talkingLevel?: number;
+  speaking?: boolean;
+  voiceLevel?: number;
+  partner?: AvatarPartnerProps;
   size: number;
   interactive?: boolean;
+  fullBleed?: boolean;
+  style?: StyleProp<ViewStyle>;
 }
 
 interface AvatarGestureSurfaceProps {
   children: React.ReactNode;
   interactive: boolean;
+  fullBleed: boolean;
   size: number;
+  style?: StyleProp<ViewStyle>;
+  onLayout: (width: number, height: number) => void;
   onDragStart: () => void;
   onDragMove: (dx: number, dy: number) => void;
 }
 
-const fallbackColors: Record<AvatarSpec['topColor'], string> = {
-  white: '#EDE9E5',
-  cream: '#D9CBB5',
-  black: '#28252B',
-  navy: '#344B69',
-  sage: '#8BA78B',
-  sky: '#75A9D1',
-  coral: '#E77673',
-  magenta: '#D94D91',
-  lilac: '#8C6CB8',
-  mustard: '#D0A343',
-};
-
 const AvatarGestureSurface = memo(function AvatarGestureSurface({
   children,
   interactive,
+  fullBleed,
   size,
+  style,
+  onLayout,
   onDragStart,
   onDragMove,
 }: AvatarGestureSurfaceProps) {
-    const panResponder = useMemo(
-      () =>
-        PanResponder.create({
-          onStartShouldSetPanResponder: () => interactive,
-          onMoveShouldSetPanResponder: () => interactive,
-          onPanResponderGrant: onDragStart,
-          onPanResponderMove: (_, gesture) => onDragMove(gesture.dx, gesture.dy),
-        }),
-      [interactive, onDragMove, onDragStart]
-    );
+  const panResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => interactive,
+        onMoveShouldSetPanResponder: () => interactive,
+        onPanResponderGrant: onDragStart,
+        onPanResponderMove: (_, gesture) => onDragMove(gesture.dx, gesture.dy),
+      }),
+    [interactive, onDragMove, onDragStart]
+  );
 
-    return (
-      <View
-        style={[styles.container, { width: size, height: size }]}
-        {...(interactive ? panResponder.panHandlers : {})}
-      >
-        {children}
-      </View>
-    );
+  return (
+    <View
+      onLayout={(event) =>
+        onLayout(event.nativeEvent.layout.width, event.nativeEvent.layout.height)
+      }
+      style={[
+        styles.container,
+        fullBleed ? StyleSheet.absoluteFill : { width: size, height: size },
+        style,
+      ]}
+      {...(interactive ? panResponder.panHandlers : {})}
+    >
+      {children}
+    </View>
+  );
 });
 
 const Avatar3DComponent = ({
   spec,
   mood = 'neutral',
   talkingLevel = 0,
+  speaking = false,
+  voiceLevel,
+  partner,
   size,
   interactive = false,
+  fullBleed = false,
+  style,
 }: Avatar3DProps) => {
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const glRef = useRef<GLContext | null>(null);
-  const builtRef = useRef<ReturnType<typeof buildAvatarScene> | null>(null);
+  const builtRef = useRef<BuiltAvatarScene | null>(null);
   const frameRef = useRef<number | null>(null);
+  const installRequestRef = useRef(0);
   const mountedRef = useRef(false);
   const canRenderRef = useRef(false);
   const sizeRef = useRef(size);
-  const moodRef = useRef(mood);
-  const talkingRef = useRef(talkingLevel);
-  const specRef = useRef(spec);
+  const viewportRef = useRef({ width: size, height: size });
   const dragStartRef = useRef({ x: 0, y: 0 });
   const rotationRef = useRef({ x: 0, y: 0 });
+  const currentPropsRef = useRef({ spec, mood, talkingLevel, speaking, voiceLevel, partner });
+
   const isFocused = useIsFocused();
   const [appActive, setAppActive] = useState(
     AppState.currentState === null || AppState.currentState === 'active'
   );
+  const [loading, setLoading] = useState(true);
   const [showFallback, setShowFallback] = useState(false);
-  const specKey = JSON.stringify(spec);
-
-  useEffect(() => {
-    sizeRef.current = size;
-    moodRef.current = mood;
-    talkingRef.current = talkingLevel;
-    specRef.current = spec;
-    builtRef.current?.setMood(mood);
-    builtRef.current?.setTalking(talkingLevel);
-  }, [mood, size, spec, talkingLevel]);
-
-  const installScene = useCallback(() => {
-    const renderer = rendererRef.current;
-    const gl = glRef.current;
-    if (!renderer || !gl) return false;
-
-    const previous = builtRef.current;
-    const next = buildAvatarScene(specRef.current);
-    const width = gl.drawingBufferWidth || sizeRef.current;
-    const height = gl.drawingBufferHeight || sizeRef.current;
-    next.camera.aspect = width / height;
-    next.camera.updateProjectionMatrix();
-    next.setMood(moodRef.current);
-    next.setTalking(talkingRef.current);
-    builtRef.current = next;
-    previous?.dispose();
-    return true;
-  }, []);
+  const avatarKey = JSON.stringify([spec, partner?.spec ?? null]);
 
   const stopLoop = useCallback(() => {
     if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
@@ -128,6 +127,7 @@ const Avatar3DComponent = ({
 
   const releaseGL = useCallback(() => {
     stopLoop();
+    installRequestRef.current += 1;
     builtRef.current?.dispose();
     builtRef.current = null;
     rendererRef.current?.dispose();
@@ -165,18 +165,99 @@ const Avatar3DComponent = ({
     frameRef.current = requestAnimationFrame(renderFrame);
   }, []);
 
+  const installScene = useCallback(async () => {
+    if (!rendererRef.current || !glRef.current) return;
+    const requestId = ++installRequestRef.current;
+    setLoading(true);
+    setShowFallback(false);
+
+    try {
+      let next: BuiltAvatarScene | null = null;
+      for (let attempt = 0; attempt < 2 && !next; attempt += 1) {
+        try {
+          const current = currentPropsRef.current;
+          next = await buildAvatarScene(current.spec, {
+            partner: current.partner,
+          });
+        } catch {
+          clearAvatarAssetCache();
+          if (attempt === 1) throw new Error('Avatar assets could not be loaded');
+          await new Promise((resolve) => setTimeout(resolve, 250));
+        }
+      }
+      if (!next) throw new Error('Avatar scene could not be built');
+      if (requestId !== installRequestRef.current) {
+        next.dispose();
+        return;
+      }
+
+      const gl = glRef.current;
+      if (!gl) {
+        next.dispose();
+        return;
+      }
+      const width = gl.drawingBufferWidth || viewportRef.current.width || sizeRef.current;
+      const height = gl.drawingBufferHeight || viewportRef.current.height || sizeRef.current;
+      next.resize(width, height);
+      next.setMood(currentPropsRef.current.mood);
+      next.setSpeaking(
+        currentPropsRef.current.speaking || currentPropsRef.current.talkingLevel > 0,
+        currentPropsRef.current.voiceLevel ??
+          (currentPropsRef.current.talkingLevel > 0
+            ? currentPropsRef.current.talkingLevel
+            : undefined)
+      );
+      const currentPartner = currentPropsRef.current.partner;
+      next.setPartnerMood(currentPartner?.mood ?? 'neutral');
+      next.setPartnerSpeaking(
+        currentPartner?.speaking ?? false,
+        currentPartner?.voiceLevel
+      );
+      const previous = builtRef.current;
+      builtRef.current = next;
+      previous?.dispose();
+      setLoading(false);
+      setShowFallback(false);
+      startLoop();
+    } catch {
+      if (requestId === installRequestRef.current) {
+        setLoading(false);
+        setShowFallback(true);
+      }
+    }
+  }, [startLoop]);
+
+  const onLayout = useCallback(
+    (width: number, height: number) => {
+      if (width <= 0 || height <= 0) return;
+      viewportRef.current = { width, height };
+      const gl = glRef.current;
+      const renderer = rendererRef.current;
+      const built = builtRef.current;
+      if (!gl || !renderer || !built) return;
+      const drawingWidth = gl.drawingBufferWidth || width;
+      const drawingHeight = gl.drawingBufferHeight || height;
+      renderer.setSize(drawingWidth, drawingHeight, false);
+      built.resize(drawingWidth, drawingHeight);
+    },
+    []
+  );
+
   const onContextCreate = useCallback(
     (gl: GLContext) => {
       glRef.current = gl;
       try {
-        const width = gl.drawingBufferWidth || sizeRef.current;
-        const height = gl.drawingBufferHeight || sizeRef.current;
+        const width = gl.drawingBufferWidth || viewportRef.current.width || sizeRef.current;
+        const height = gl.drawingBufferHeight || viewportRef.current.height || sizeRef.current;
         const canvasShim = {
           width,
           height,
-          clientWidth: sizeRef.current,
-          clientHeight: sizeRef.current,
-          style: { width: `${sizeRef.current}px`, height: `${sizeRef.current}px` },
+          clientWidth: viewportRef.current.width || sizeRef.current,
+          clientHeight: viewportRef.current.height || sizeRef.current,
+          style: {
+            width: `${viewportRef.current.width || sizeRef.current}px`,
+            height: `${viewportRef.current.height || sizeRef.current}px`,
+          },
           addEventListener: () => undefined,
           removeEventListener: () => undefined,
           getContext: () => gl,
@@ -187,54 +268,39 @@ const Avatar3DComponent = ({
           antialias: true,
           alpha: true,
         });
-
         renderer.setPixelRatio(1);
         renderer.setSize(width, height, false);
         renderer.outputColorSpace = THREE.SRGBColorSpace;
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        renderer.toneMappingExposure = 1.08;
+        renderer.toneMappingExposure = 0.9;
         renderer.setClearColor(0x000000, 0);
         rendererRef.current = renderer;
-        if (!installScene()) throw new Error('Unable to build avatar scene');
-        setShowFallback(false);
-        startLoop();
+        void installScene();
       } catch {
-        builtRef.current?.dispose();
-        builtRef.current = null;
         rendererRef.current?.dispose();
         rendererRef.current = null;
+        setLoading(false);
         setShowFallback(true);
       }
     },
-    [installScene, startLoop]
+    [installScene]
   );
 
   useEffect(() => {
-    installScene();
-  }, [installScene, specKey]);
-
-  useEffect(() => {
-    const renderer = rendererRef.current;
-    const gl = glRef.current;
-    if (!renderer || !gl) return;
-    const width = gl.drawingBufferWidth || size;
-    const height = gl.drawingBufferHeight || size;
-    renderer.setSize(width, height, false);
-    const built = builtRef.current;
-    if (built) {
-      built.camera.aspect = width / height;
-      built.camera.updateProjectionMatrix();
-    }
+    sizeRef.current = size;
   }, [size]);
 
   useEffect(() => {
+    if (rendererRef.current && glRef.current) void installScene();
+  }, [avatarKey, installScene]);
+
+  useEffect(() => {
     mountedRef.current = true;
-    startLoop();
     return () => {
       mountedRef.current = false;
       releaseGL();
     };
-  }, [releaseGL, startLoop]);
+  }, [releaseGL]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {
@@ -253,6 +319,19 @@ const Avatar3DComponent = ({
     if (!isFocused) releaseGL();
   }, [appActive, isFocused, releaseGL, startLoop, stopLoop]);
 
+  useEffect(() => {
+    currentPropsRef.current = { spec, mood, talkingLevel, speaking, voiceLevel, partner };
+    const built = builtRef.current;
+    if (!built) return;
+    built.setMood(mood);
+    built.setSpeaking(
+      speaking || talkingLevel > 0,
+      voiceLevel ?? (talkingLevel > 0 ? talkingLevel : undefined)
+    );
+    built.setPartnerMood(partner?.mood ?? 'neutral');
+    built.setPartnerSpeaking(partner?.speaking ?? false, partner?.voiceLevel);
+  }, [mood, partner, spec, speaking, talkingLevel, voiceLevel]);
+
   const startDrag = useCallback(() => {
     dragStartRef.current = rotationRef.current;
   }, []);
@@ -260,40 +339,45 @@ const Avatar3DComponent = ({
   const updateDrag = useCallback((dx: number, dy: number) => {
     rotationRef.current = {
       y: dragStartRef.current.y + dx * 0.009,
-      x: Math.max(
-      -0.3,
-        Math.min(0.3, dragStartRef.current.x + dy * 0.006)
-      ),
+      x: Math.max(-0.3, Math.min(0.3, dragStartRef.current.x + dy * 0.006)),
     };
   }, []);
+
+  const placeholders = fullBleed ? (
+    <View style={[StyleSheet.absoluteFill, styles.pairLoadingLayer]}>
+      {partner ? (
+        <>
+          <AvatarPlaceholder size={Math.min(size * 0.42, 220)} style={styles.transparentPlaceholder} />
+          <AvatarPlaceholder size={Math.min(size * 0.42, 220)} style={styles.transparentPlaceholder} />
+        </>
+      ) : (
+        <AvatarPlaceholder size={Math.min(size, 280)} style={styles.transparentPlaceholder} />
+      )}
+    </View>
+  ) : (
+    <AvatarPlaceholder size={size} />
+  );
 
   return (
     <AvatarGestureSurface
       interactive={interactive}
+      fullBleed={fullBleed}
       size={size}
+      style={style}
+      onLayout={onLayout}
       onDragStart={startDrag}
       onDragMove={updateDrag}
     >
-      {isFocused ? (
-        <GLView style={StyleSheet.absoluteFill} onContextCreate={onContextCreate} />
-      ) : (
-        <View style={styles.staticPlaceholder}>
-          <AvatarThumb spec={spec} size={size} />
-        </View>
-      )}
-      {isFocused && showFallback ? (
+      {isFocused ? <GLView style={StyleSheet.absoluteFill} onContextCreate={onContextCreate} /> : null}
+      {(!isFocused || loading || showFallback) ? (
         <View
+          pointerEvents="none"
           style={[
-            styles.fallback,
-            {
-              width: size,
-              height: size,
-              borderRadius: size / 2,
-              backgroundColor: fallbackColors[spec.topColor],
-            },
+            StyleSheet.absoluteFill,
+            fullBleed && styles.transparentLoadingLayer,
           ]}
         >
-          <Text style={[styles.fallbackInitials, { fontSize: size * 0.3 }]}>BB</Text>
+          {placeholders}
         </View>
       ) : null}
     </AvatarGestureSurface>
@@ -308,25 +392,16 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: 'transparent',
   },
-  fallback: {
-    position: 'absolute',
-    left: 0,
-    top: 0,
+  pairLoadingLayer: {
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.25)',
+    flexDirection: 'row',
+    gap: 12,
   },
-  fallbackInitials: {
-    color: '#FFFFFF',
-    fontWeight: '900',
-    letterSpacing: 1,
+  transparentLoadingLayer: {
+    backgroundColor: 'transparent',
   },
-  staticPlaceholder: {
-    position: 'absolute',
-    left: 0,
-    top: 0,
-    alignItems: 'center',
-    justifyContent: 'center',
+  transparentPlaceholder: {
+    backgroundColor: 'transparent',
   },
 });

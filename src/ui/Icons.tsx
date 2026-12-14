@@ -2,7 +2,26 @@ import React from 'react';
 import { Platform } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
-export type IconName = 'home' | 'people' | 'shop' | 'profile' | 'back' | 'more' | 'send' | 'close' | 'shield' | 'photo' | 'sparkle' | 'plus' | 'lock' | 'heart' | 'search';
+export type IconName =
+  | 'home'
+  | 'people'
+  | 'shop'
+  | 'profile'
+  | 'back'
+  | 'more'
+  | 'send'
+  | 'close'
+  | 'shield'
+  | 'photo'
+  | 'sparkle'
+  | 'plus'
+  | 'lock'
+  | 'heart'
+  | 'search'
+  | 'mic'
+  | 'micOff'
+  | 'eye'
+  | 'next';
 
 interface IconProps {
   name: IconName;
@@ -68,6 +87,20 @@ export function Icon({ name, size = 22, color = '#111118', strokeWidth = 1.9 }: 
       {name === 'lock' ? <Path {...common} d="M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3" /> : null}
       {name === 'heart' ? <Path {...common} d="M20.8 8.8c0 4.1-8.8 10-8.8 10s-8.8-5.9-8.8-10a4.8 4.8 0 0 1 8.8-2.6 4.8 4.8 0 0 1 8.8 2.6z" /> : null}
       {name === 'search' ? <Path {...common} d="M10.8 18a7.2 7.2 0 1 1 0-14.4 7.2 7.2 0 0 1 0 14.4zM16 16l5 5" /> : null}
+      {name === 'mic' || name === 'micOff' ? (
+        <>
+          <Rect {...common} x="9" y="3" width="6" height="12" rx="3" />
+          <Path {...common} d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3m-4 0h8" />
+          {name === 'micOff' ? <Path {...common} d="m4 4 16 16" /> : null}
+        </>
+      ) : null}
+      {name === 'eye' ? (
+        <>
+          <Path {...common} d="M2.5 12s3.4-6 9.5-6 9.5 6 9.5 6-3.4 6-9.5 6-9.5-6-9.5-6z" />
+          <Circle {...common} cx="12" cy="12" r="2.5" />
+        </>
+      ) : null}
+      {name === 'next' ? <Path {...common} d="M4 12h14m-6-6 6 6-6 6M21 5v14" /> : null}
     </Svg>
   );
 }

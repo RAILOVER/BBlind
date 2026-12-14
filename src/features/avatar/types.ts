@@ -1,16 +1,22 @@
-export type SkinTone = 'porcelain' | 'light' | 'warm' | 'tan' | 'brown' | 'deep';
-export type HairStyle =
-  | 'long'
-  | 'bob'
-  | 'short'
-  | 'buzz'
-  | 'ponytail'
-  | 'bun'
-  | 'curls'
-  | 'spiky'
-  | 'wavy_long'
-  | 'pigtails';
-export type HairColor = 'black' | 'dark_brown' | 'brown' | 'ginger' | 'blonde' | 'pink' | 'lilac' | 'blue';
+export type SkinTone =
+  | 'porcelain'
+  | 'peach'
+  | 'wheat'
+  | 'sand'
+  | 'amber'
+  | 'umber'
+  | 'chestnut'
+  | 'ebony';
+export type HairStyle = 'bob' | 'softFringe';
+export type HairColor =
+  | 'ink'
+  | 'espresso'
+  | 'chestnut'
+  | 'copper'
+  | 'honey'
+  | 'silver'
+  | 'lavender'
+  | 'mint';
 export type Top = 'tee' | 'hoodie' | 'sweater' | 'shirt' | 'jacket';
 export type AvatarColor =
   | 'white'
@@ -28,7 +34,7 @@ export type BottomColor = AvatarColor;
 export type Bottom = 'jeans' | 'joggers' | 'shorts' | 'skirt';
 export type Hat = 'none' | 'bucket' | 'beanie' | 'cap_back' | 'cap_front' | 'beret';
 export type Glasses = 'none' | 'round' | 'square' | 'sunglasses';
-export type EyeStyle = 'round' | 'sleepy' | 'sparkle' | 'lashes';
+export type EyeStyle = 'button' | 'starry';
 export type Facing = 'left' | 'right' | 'front';
 
 export interface AvatarSpec {
@@ -50,74 +56,84 @@ export type AvatarReactionMood = 'happy' | 'laugh' | 'love' | 'shock' | 'wink';
 export type AvatarPart = keyof AvatarSpec;
 
 export const DEFAULT_AVATAR: AvatarSpec = {
-  skin: 'light',
-  hairStyle: 'long',
-  hairColor: 'black',
+  skin: 'peach',
+  hairStyle: 'softFringe',
+  hairColor: 'ink',
   top: 'tee',
-  topColor: 'cream',
-  bottom: 'jeans',
+  topColor: 'white',
+  bottom: 'shorts',
   bottomColor: 'sky',
-  hat: 'bucket',
+  hat: 'none',
   glasses: 'none',
-  eyes: 'lashes',
+  eyes: 'button',
   facing: 'right',
 };
 
-const skinTones: SkinTone[] = ['porcelain', 'light', 'warm', 'tan', 'brown', 'deep'];
-const hairStyles: HairStyle[] = [
-  'long',
-  'bob',
-  'short',
-  'buzz',
-  'ponytail',
-  'bun',
-  'curls',
-  'spiky',
-  'wavy_long',
-  'pigtails',
+const skinTones: SkinTone[] = [
+  'porcelain',
+  'peach',
+  'wheat',
+  'sand',
+  'amber',
+  'umber',
+  'chestnut',
+  'ebony',
 ];
-const hairColors: HairColor[] = ['black', 'dark_brown', 'brown', 'ginger', 'blonde', 'pink', 'lilac', 'blue'];
-const tops: Top[] = ['tee', 'hoodie', 'sweater', 'shirt', 'jacket'];
-const colors: AvatarColor[] = [
-  'white',
-  'cream',
-  'black',
-  'navy',
-  'sage',
-  'sky',
-  'coral',
-  'magenta',
-  'lilac',
-  'mustard',
+const hairStyles: HairStyle[] = ['bob', 'softFringe'];
+const hairColors: HairColor[] = [
+  'ink',
+  'espresso',
+  'chestnut',
+  'copper',
+  'honey',
+  'silver',
+  'lavender',
+  'mint',
 ];
-const bottoms: Bottom[] = ['jeans', 'joggers', 'shorts', 'skirt'];
-const hats: Hat[] = ['none', 'bucket', 'beanie', 'cap_back', 'cap_front', 'beret'];
-const glasses: Glasses[] = ['none', 'round', 'square', 'sunglasses'];
-const eyeStyles: EyeStyle[] = ['round', 'sleepy', 'sparkle', 'lashes'];
+const eyeStyles: EyeStyle[] = ['button', 'starry'];
 const facings: Facing[] = ['left', 'right', 'front'];
 
-const legacySkin: Record<string, SkinTone> = { peach: 'light', bronze: 'brown' };
-const legacyHair: Record<string, HairStyle> = { crop: 'short' };
-const legacyTop: Record<string, Top> = { turtleneck: 'sweater', varsity: 'jacket' };
-const legacyHat: Record<string, Hat> = {
-  cap: 'cap_front',
-  headphones: 'none',
-  halo: 'none',
-  crown: 'none',
+const legacySkin: Record<string, SkinTone> = {
+  light: 'peach',
+  warm: 'wheat',
+  tan: 'sand',
+  brown: 'chestnut',
+  deep: 'ebony',
+  bronze: 'amber',
 };
-const legacyGlasses: Record<string, Glasses> = { shades: 'sunglasses', visor: 'sunglasses', heart: 'round' };
-const legacyTopColor: Record<string, AvatarColor> = { ink: 'black', mint: 'sage' };
+const legacyHair: Record<string, HairStyle> = {
+  short: 'bob',
+  buzz: 'bob',
+  spiky: 'bob',
+  crop: 'bob',
+  long: 'softFringe',
+  wavy_long: 'softFringe',
+  ponytail: 'softFringe',
+  bun: 'softFringe',
+  curls: 'softFringe',
+  pigtails: 'softFringe',
+};
+const legacyHairColor: Record<string, HairColor> = {
+  black: 'ink',
+  dark_brown: 'espresso',
+  brown: 'chestnut',
+  ginger: 'copper',
+  blonde: 'honey',
+  pink: 'lavender',
+  lilac: 'lavender',
+  blue: 'mint',
+};
 
 const avatarValues: Record<AvatarPart, readonly string[]> = {
   skin: skinTones,
   hairStyle: hairStyles,
   hairColor: hairColors,
-  top: tops,
-  topColor: colors,
-  bottom: bottoms,
-  bottomColor: colors,
-  hat: hats,
-  glasses,
+  top: ['tee'],
+  topColor: ['white'],
+  bottom: ['shorts'],
+  bottomColor: ['sky'],
+  hat: ['none'],
+  glasses: ['none'],
   eyes: eyeStyles,
   facing: facings,
 };
@@ -126,20 +142,12 @@ const catalogPartByAvatarPart: Partial<Record<AvatarPart, string>> = {
   skin: 'skin',
   hairStyle: 'hair',
   hairColor: 'hairColor',
-  top: 'top',
-  topColor: 'topColor',
-  hat: 'headwear',
-  glasses: 'eyewear',
 };
 
 const avatarPartByCatalogPart: Record<string, AvatarPart> = {
   skin: 'skin',
   hair: 'hairStyle',
   hairColor: 'hairColor',
-  top: 'top',
-  topColor: 'topColor',
-  headwear: 'hat',
-  eyewear: 'glasses',
 };
 
 function randomItem<T>(values: readonly T[]): T {
@@ -150,13 +158,13 @@ export function randomAvatar(): AvatarSpec {
   return {
     skin: randomItem(skinTones),
     hairStyle: randomItem(hairStyles),
-    hairColor: randomItem(['black', 'dark_brown', 'brown', 'ginger', 'blonde']),
-    top: randomItem(['tee', 'hoodie', 'sweater', 'shirt']),
-    topColor: randomItem(colors),
-    bottom: randomItem(bottoms),
-    bottomColor: randomItem(colors),
-    hat: randomItem(hats),
-    glasses: randomItem(glasses),
+    hairColor: randomItem(hairColors),
+    top: 'tee',
+    topColor: 'white',
+    bottom: 'shorts',
+    bottomColor: 'sky',
+    hat: 'none',
+    glasses: 'none',
     eyes: randomItem(eyeStyles),
     facing: randomItem(facings),
   };
@@ -168,36 +176,29 @@ export function normalizeAvatar(value: unknown): AvatarSpec {
       ? (value as Record<string, unknown>)
       : {};
   const legacyHairStyle = String(input.hairStyle ?? input.hair ?? '');
-  const legacyTopStyle = String(input.top ?? '');
-  const legacyHatStyle = String(input.hat ?? input.headwear ?? '');
-  const legacyGlassesStyle = String(input.glasses ?? input.eyewear ?? '');
-  const legacySkinTone = String(input.skin ?? '');
-  const legacyShirtColor = String(input.topColor ?? '');
-
+  const legacySkinTone = String(input.skin ?? input.skinTone ?? '');
   const skin = legacySkin[legacySkinTone] ?? legacySkinTone;
   const hairStyle = legacyHair[legacyHairStyle] ?? legacyHairStyle;
-  const top = legacyTop[legacyTopStyle] ?? legacyTopStyle;
-  const hat = legacyHat[legacyHatStyle] ?? legacyHatStyle;
-  const eyewear = legacyGlasses[legacyGlassesStyle] ?? legacyGlassesStyle;
-  const topColor = legacyTopColor[legacyShirtColor] ?? legacyShirtColor;
+  const hairColorValue =
+    legacyHairColor[String(input.hairColor ?? '')] ?? String(input.hairColor ?? '');
+  const eyeValue =
+    input.eyes === 'starry' || input.eyes === 'sparkle' ? 'starry' : 'button';
 
   return {
     skin: skinTones.includes(skin as SkinTone) ? (skin as SkinTone) : DEFAULT_AVATAR.skin,
     hairStyle: hairStyles.includes(hairStyle as HairStyle)
       ? (hairStyle as HairStyle)
       : DEFAULT_AVATAR.hairStyle,
-    hairColor: hairColors.includes(input.hairColor as HairColor)
-      ? (input.hairColor as HairColor)
+    hairColor: hairColors.includes(hairColorValue as HairColor)
+      ? (hairColorValue as HairColor)
       : DEFAULT_AVATAR.hairColor,
-    top: tops.includes(top as Top) ? (top as Top) : DEFAULT_AVATAR.top,
-    topColor: colors.includes(topColor as AvatarColor) ? (topColor as AvatarColor) : DEFAULT_AVATAR.topColor,
-    bottom: bottoms.includes(input.bottom as Bottom) ? (input.bottom as Bottom) : DEFAULT_AVATAR.bottom,
-    bottomColor: colors.includes(input.bottomColor as AvatarColor)
-      ? (input.bottomColor as AvatarColor)
-      : DEFAULT_AVATAR.bottomColor,
-    hat: hats.includes(hat as Hat) ? (hat as Hat) : DEFAULT_AVATAR.hat,
-    glasses: glasses.includes(eyewear as Glasses) ? (eyewear as Glasses) : DEFAULT_AVATAR.glasses,
-    eyes: eyeStyles.includes(input.eyes as EyeStyle) ? (input.eyes as EyeStyle) : DEFAULT_AVATAR.eyes,
+    top: DEFAULT_AVATAR.top,
+    topColor: DEFAULT_AVATAR.topColor,
+    bottom: DEFAULT_AVATAR.bottom,
+    bottomColor: DEFAULT_AVATAR.bottomColor,
+    hat: DEFAULT_AVATAR.hat,
+    glasses: DEFAULT_AVATAR.glasses,
+    eyes: eyeValue as EyeStyle,
     facing: facings.includes(input.facing as Facing) ? (input.facing as Facing) : DEFAULT_AVATAR.facing,
   };
 }
@@ -210,18 +211,13 @@ export function avatarOptionForCatalogSkin(
   part: string,
   value: string
 ): { part: AvatarPart; value: string } | null {
-  if (part === 'headwear' && ['headphones', 'halo', 'crown'].includes(value)) return null;
-  if (part === 'eyewear' && ['visor', 'heart'].includes(value)) return null;
   const avatarPart = avatarPartByCatalogPart[part];
   if (!avatarPart) return null;
 
   let avatarValue = value;
   if (avatarPart === 'skin') avatarValue = legacySkin[value] ?? value;
   if (avatarPart === 'hairStyle') avatarValue = legacyHair[value] ?? value;
-  if (avatarPart === 'top') avatarValue = legacyTop[value] ?? value;
-  if (avatarPart === 'hat') avatarValue = legacyHat[value] ?? value;
-  if (avatarPart === 'glasses') avatarValue = legacyGlasses[value] ?? value;
-  if (avatarPart === 'topColor') avatarValue = legacyTopColor[value] ?? value;
+  if (avatarPart === 'hairColor') avatarValue = legacyHairColor[value] ?? value;
 
   return avatarValues[avatarPart].includes(avatarValue) ? { part: avatarPart, value: avatarValue } : null;
 }

@@ -3,6 +3,8 @@ import { useLocalSearchParams } from 'expo-router';
 import { ChatScreen } from '@/features/chat/ChatScreen';
 
 export default function RoomScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
-  return <ChatScreen roomId={id} />;
+  const { id, venue } = useLocalSearchParams<{ id: string; venue?: string }>();
+  const venueOverride =
+    venue === 'park' || venue === 'plane' || venue === 'dinner' ? venue : undefined;
+  return <ChatScreen roomId={id} venueOverride={venueOverride} />;
 }

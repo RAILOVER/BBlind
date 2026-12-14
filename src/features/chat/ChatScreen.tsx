@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Dimensions,
   FlatList,
+  ImageBackground,
   Modal,
   Pressable,
   ScrollView,
@@ -10,7 +12,7 @@ import {
 } from 'react-native';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar3D } from '@/features/avatar/Avatar3D';
 import {
   normalizeAvatar,
@@ -53,6 +55,7 @@ import { RevealPanel } from '@/features/reveal/RevealPanel';
 interface ChatScreenProps {
   roomId: string;
   contactMode?: boolean;
+  venueOverride?: RoomVenue;
 }
 
 const reactions: { mood: 'happy' | 'laugh' | 'love' | 'shock' | 'wink'; emoji: string; label: string }[] = [
@@ -78,11 +81,31 @@ const reportReasons: { value: ReportReason; label: string }[] = [
   { value: 'other', label: 'Autre' },
 ];
 
+type RoomVenue = 'park' | 'plane' | 'dinner';
+
+const venueImages: Record<RoomVenue, number> = {
+  park: require('../../../assets/venues/park.png'),
+  plane: require('../../../assets/venues/plane.png'),
+  dinner: require('../../../assets/venues/dinner.png'),
+};
+
 type DialogAction = 'next' | 'leave' | 'block' | 'remove' | null;
 type RevealVariant = 'mutual' | 'paid' | 'photos';
 
 function formatTime(value: string) {
   return new Date(value).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+}
+
+function venueForRoom(roomId: string): RoomVenue {
+  const venues: RoomVenue[] = ['park', 'plane', 'dinner'];
+  const hash = [...roomId].reduce((value, character) => value + character.charCodeAt(0), 0);
+  return venues[hash % venues.length];
+}
+
+function formatElapsed(seconds: number) {
+  const minutes = Math.floor(seconds / 60).toString().padStart(2, '0');
+  const remainder = (seconds % 60).toString().padStart(2, '0');
+  return `${minutes}:${remainder}`;
 }
 
 function MessageBubble({
@@ -137,10 +160,15 @@ function Sheet({
   );
 }
 
-export function ChatScreen({ roomId, contactMode = false }: ChatScreenProps) {
+export function ChatScreen({
+  roomId,
+  contactMode = false,
+  venueOverride,
+}: ChatScreenProps) {
   const userId = useSessionStore((state) => state.userId);
   const profile = useProfileStore((state) => state.profile);
   const refreshProfile = useProfileStore((state) => state.load);
+  const insets = useSafeAreaInsets();
   const { show } = useToast();
   const {
     room,
@@ -167,6 +195,14 @@ export function ChatScreen({ roomId, contactMode = false }: ChatScreenProps) {
   const [partnerPhotos, setPartnerPhotos] = useState<Photo[]>([]);
   const [ownPhotos, setOwnPhotos] = useState<Photo[]>([]);
   const [loadedRevealAt, setLoadedRevealAt] = useState<string | null>(null);
+  const [micEnabled, setMicEnabled] = useState(true);
+  const [stageNow, setStageNow] = useState(0);
+
+  useEffect(() => {
+    if (contactMode) return;
+    const timer = setInterval(() => setStageNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [contactMode]);
 
   const partnerId = room
     ? room.user_a === userId
@@ -201,6 +237,17 @@ export function ChatScreen({ roomId, contactMode = false }: ChatScreenProps) {
     reaction && reaction.senderId === partnerId ? avatarMoodForReaction(reaction.mood) : 'neutral';
   const ownMood: AvatarMood =
     reaction && reaction.senderId === userId ? avatarMoodForReaction(reaction.mood) : 'neutral';
+  const selectedVenue = venueOverride ?? venueForRoom(roomId);
+  const roomStartedAt = room ? Date.parse(room.created_at) : stageNow;
+  const roomElapsed = Math.max(0, Math.floor((stageNow - roomStartedAt) / 1000));
+  const partnerTalking =
+    Boolean(partner?.username?.toLowerCase().includes('(bot)')) &&
+    Math.floor(stageNow / 1000) % 8 >= 1 &&
+    Math.floor(stageNow / 1000) % 8 <= 4;
+  const roomAvatarSize = Math.max(
+    Dimensions.get('window').width,
+    Dimensions.get('window').height
+  );
 
   useEffect(() => {
     if (!room?.revealed_at || countdown !== 0 || !partnerId || !userId) return;
@@ -458,7 +505,12 @@ export function ChatScreen({ roomId, contactMode = false }: ChatScreenProps) {
   }
 
   return (
-    <SafeAreaView edges={['top', 'bottom']} style={styles.screen}>
+    <SafeAreaView
+      edges={contactMode ? ['top', 'bottom'] : []}
+      style={contactMode ? styles.screen : styles.roomScreen}
+    >
+      {contactMode ? (
+        <>
       <View style={styles.header}>
         <Pressable accessibilityRole="button" onPress={handleBack} style={styles.headerIcon}>
           <Icon name="back" />
@@ -612,11 +664,128 @@ export function ChatScreen({ roomId, contactMode = false }: ChatScreenProps) {
           </Pressable>
         ) : null}
       </View>
+        </>
+      ) : (
+        <ImageBackground
+          source={venueImages[selectedVenue]}
+          resizeMode="cover"
+          style={styles.roomBackground}
+        >
+          <Avatar3D
+            spec={ownAvatar}
+            mood={ownMood}
+            speaking={micEnabled}
+            partner={{
+              spec: partnerAvatar,
+              mood: partnerMood,
+              speaking: partnerTalking,
+            }}
+            size={roomAvatarSize}
+            fullBleed
+            style={StyleSheet.absoluteFill}
+          />
+          <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
+            <View style={[styles.roomHudTop, { paddingTop: insets.top + 12 }]}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Retour"
+                onPress={handleBack}
+                style={styles.roomHudButton}
+              >
+                <Icon name="back" size={20} color="#FFFFFF" />
+              </Pressable>
+              <View style={styles.roomPartnerInfo}>
+                <Text variant="body" style={styles.roomPartnerName} numberOfLines={1}>
+                  {partnerName}
+                </Text>
+                <Text variant="caption" style={styles.roomTimer}>
+                  {formatElapsed(roomElapsed)} · {room.status === 'active' ? 'En ligne' : 'Terminé'}
+                </Text>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Options"
+                onPress={() => setMenuOpen(true)}
+                style={styles.roomHudButton}
+              >
+                <Text style={styles.roomMore}>…</Text>
+              </Pressable>
+            </View>
+
+            {room.status !== 'active' ? (
+              <View style={styles.roomEndedBanner}>
+                <Text variant="caption" style={styles.roomEndedText}>
+                  Rencontre terminée
+                </Text>
+              </View>
+            ) : null}
+
+            <View
+              style={[
+                styles.roomControls,
+                { paddingBottom: Math.max(insets.bottom, 18) + 12 },
+              ]}
+            >
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={micEnabled ? 'Couper le micro' : 'Activer le micro'}
+                onPress={() => setMicEnabled((enabled) => !enabled)}
+                style={[
+                  styles.roomControl,
+                  micEnabled ? styles.roomControlActive : styles.roomControlMuted,
+                ]}
+              >
+                <Icon
+                  name={micEnabled ? 'mic' : 'micOff'}
+                  size={22}
+                  color={micEnabled ? colors.ink : '#FFFFFF'}
+                />
+                <Text style={[styles.roomControlLabel, !micEnabled && styles.roomControlLabelLight]}>
+                  Mic
+                </Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={revealLabel}
+                disabled={
+                  room.status !== 'active' ||
+                  ownRequestedReveal ||
+                  Boolean(room.revealed_at)
+                }
+                onPress={() => void reveal()}
+                style={[
+                  styles.roomControl,
+                  styles.roomControlReveal,
+                  (room.status !== 'active' || ownRequestedReveal || room.revealed_at) &&
+                    styles.disabled,
+                ]}
+              >
+                <Icon name="eye" size={22} color="#FFFFFF" />
+                <Text style={[styles.roomControlLabel, styles.roomControlLabelLight]}>
+                  Reveal
+                </Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Next"
+                disabled={busy}
+                onPress={handleNextPress}
+                style={[styles.roomControl, styles.roomControlActive, busy && styles.disabled]}
+              >
+                <Icon name="next" size={22} color={colors.ink} />
+                <Text style={styles.roomControlLabel}>Next</Text>
+              </Pressable>
+            </View>
+          </View>
+        </ImageBackground>
+      )}
 
       <Sheet visible={menuOpen} onClose={() => setMenuOpen(false)}>
         <View style={styles.sheetHandle} />
-        <Text variant="heading" style={styles.sheetTitle}>Options de conversation</Text>
-        {contactMode || isContact ? (
+        <Text variant="heading" style={styles.sheetTitle}>
+          {contactMode ? 'Options de conversation' : 'Options'}
+        </Text>
+        {contactMode ? (
           <Pressable
             onPress={() => {
               setMenuOpen(false);
@@ -756,6 +925,104 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: colors.background,
+  },
+  roomScreen: {
+    flex: 1,
+    backgroundColor: '#25302B',
+  },
+  roomBackground: {
+    flex: 1,
+  },
+  roomHudTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingBottom: 10,
+  },
+  roomHudButton: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 24,
+    backgroundColor: 'rgba(21,25,23,0.42)',
+  },
+  roomPartnerInfo: {
+    flex: 1,
+    minWidth: 0,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 18,
+    backgroundColor: 'rgba(21,25,23,0.42)',
+  },
+  roomPartnerName: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+  },
+  roomTimer: {
+    marginTop: 2,
+    color: 'rgba(255,255,255,0.82)',
+  },
+  roomMore: {
+    marginTop: -7,
+    color: '#FFFFFF',
+    fontSize: 30,
+    fontWeight: '700',
+    lineHeight: 34,
+  },
+  roomEndedBanner: {
+    alignSelf: 'center',
+    marginTop: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 18,
+    backgroundColor: 'rgba(21,25,23,0.55)',
+  },
+  roomEndedText: {
+    color: '#FFFFFF',
+  },
+  roomControls: {
+    position: 'absolute',
+    right: 0,
+    bottom: 0,
+    left: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 18,
+    paddingTop: 16,
+  },
+  roomControl: {
+    width: 68,
+    height: 68,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 36,
+    gap: 2,
+    shadowColor: '#111118',
+    shadowOpacity: 0.18,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 4,
+  },
+  roomControlActive: {
+    backgroundColor: 'rgba(255,255,255,0.93)',
+  },
+  roomControlMuted: {
+    backgroundColor: '#E86877',
+  },
+  roomControlReveal: {
+    backgroundColor: colors.ink,
+  },
+  roomControlLabel: {
+    color: colors.ink,
+    fontSize: 10,
+    fontWeight: '700',
+    lineHeight: 12,
+  },
+  roomControlLabelLight: {
+    color: '#FFFFFF',
   },
   loadingScreen: {
     flex: 1,
