@@ -28,7 +28,10 @@ export function useRoom(roomId: string, userId: string) {
   const [reaction, setReaction] = useState<ActiveReaction | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<unknown>(null);
-  const [now, setNow] = useState(0);
+  const [clock, setClock] = useState<{ deadline: number | null; now: number }>({
+    deadline: null,
+    now: 0,
+  });
   const reactionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -79,22 +82,42 @@ export function useRoom(roomId: string, userId: string) {
       )
       .subscribe();
 
-    const clock = setInterval(() => setNow(Date.now()), 200);
     return () => {
       active = false;
-      clearInterval(clock);
       if (reactionTimer.current) clearTimeout(reactionTimer.current);
       void supabase.removeChannel(channel);
     };
   }, [roomId, userId]);
 
+  const deadline = room?.revealed_at ? Date.parse(room.revealed_at) : null;
+  useEffect(() => {
+    if (deadline === null || !Number.isFinite(deadline)) return;
+    let interval: ReturnType<typeof setInterval> | null = null;
+    const updateClock = () => {
+      const current = Date.now();
+      setClock({ deadline, now: current });
+      if (current >= deadline && interval !== null) {
+        clearInterval(interval);
+        interval = null;
+      }
+    };
+    const initialTick = setTimeout(updateClock, 0);
+    if (deadline <= Date.now()) return () => clearTimeout(initialTick);
+    interval = setInterval(updateClock, 200);
+    return () => {
+      clearTimeout(initialTick);
+      if (interval !== null) clearInterval(interval);
+    };
+  }, [deadline]);
+
   const appendMessage = useCallback((message: Message) => {
     setMessages((current) => mergeMessages(current, [message]));
   }, []);
 
-  const countdown = room?.revealed_at
-    ? Math.max(0, Math.ceil((Date.parse(room.revealed_at) - now) / 1000))
-    : null;
+  const countdown =
+    deadline !== null && Number.isFinite(deadline) && clock.deadline === deadline
+      ? Math.max(0, Math.ceil((deadline - clock.now) / 1000))
+      : null;
 
   return {
     room,

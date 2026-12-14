@@ -47,7 +47,13 @@ export default function ShopScreen() {
   const preview = previewOverride ?? normalizeAvatar(profile?.avatar);
   const [prices, setPrices] = useState<Record<string, string>>({});
   const [busyProduct, setBusyProduct] = useState<string | null>(null);
-  const part = selectedPart ?? catalog[0]?.part ?? parts[0].value;
+  const availableParts = useMemo(
+    () => parts.filter((item) => catalog.some((skin) => skin.part === item.value)),
+    [catalog]
+  );
+  const part = selectedPart && availableParts.some((item) => item.value === selectedPart)
+    ? selectedPart
+    : availableParts[0]?.value ?? parts[0].value;
 
   useEffect(() => {
     if (!userId || !purchasesAvailable()) return;
@@ -152,7 +158,7 @@ export default function ShopScreen() {
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.partList}
       >
-        {parts.map((item) => (
+        {availableParts.map((item) => (
           <Chip
             key={item.value}
             label={item.label}
@@ -180,19 +186,27 @@ export default function ShopScreen() {
                   color={skin.unlock === 'referral' && !owned ? colors.muted : '#ED1876'}
                 />
               </View>
-              <Text variant="body" style={styles.skinName}>{skin.name}</Text>
-              <Text variant="caption" color={colors.muted} style={styles.skinDescription}>
+              <Text variant="body" numberOfLines={2} style={styles.skinName}>{skin.name}</Text>
+              <Text variant="caption" color={colors.muted} numberOfLines={2} style={styles.skinDescription}>
                 {owned ? 'Débloqué pour toi' : unlockDescription(skin)}
               </Text>
               {owned || skin.unlock === 'free' ? (
-                <Button title="Équiper" kind="outline" compact onPress={() => void equip(skin)} style={styles.skinButton} />
+                <Button
+                  title="Équiper"
+                  kind="outline"
+                  compact
+                  onPress={() => void equip(skin)}
+                  style={[styles.skinButton, styles.cardButton]}
+                />
               ) : skin.unlock === 'referral' ? (
                 <Button
                   title={`À ${skin.referral_tier} parrainages`}
                   kind="soft"
                   compact
+                  labelVariant="caption"
+                  numberOfLines={1}
                   onPress={() => router.push('/(tabs)/profile')}
-                  style={styles.skinButton}
+                  style={[styles.skinButton, styles.cardButton]}
                 />
               ) : (
                 <Button
@@ -201,7 +215,7 @@ export default function ShopScreen() {
                   compact
                   loading={waitingForWebhook}
                   onPress={() => skin.product_id && void purchase(skin.product_id, skin)}
-                  style={styles.skinButton}
+                  style={[styles.skinButton, styles.cardButton]}
                 />
               )}
             </Pressable>
@@ -279,7 +293,7 @@ const styles = StyleSheet.create({
   },
   skinCard: {
     width: '48%',
-    minHeight: 178,
+    height: 190,
     padding: 14,
     borderRadius: 22,
     borderWidth: 1,
@@ -299,14 +313,18 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   skinName: {
+    minHeight: 42,
     fontWeight: '700',
   },
   skinDescription: {
-    minHeight: 34,
+    height: 36,
     marginTop: 3,
   },
   skinButton: {
-    marginTop: 8,
+    marginTop: 'auto',
+  },
+  cardButton: {
+    width: '100%',
   },
   empty: {
     paddingVertical: 28,

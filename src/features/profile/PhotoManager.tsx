@@ -13,9 +13,11 @@ import { colors } from '@/ui/theme';
 
 interface PhotoManagerProps {
   userId: string;
+  mode?: 'card' | 'inline';
+  onPhotoAdded?: (photo: Photo) => void | Promise<void>;
 }
 
-export function PhotoManager({ userId }: PhotoManagerProps) {
+export function PhotoManager({ userId, mode = 'card', onPhotoAdded }: PhotoManagerProps) {
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -54,6 +56,7 @@ export function PhotoManager({ userId }: PhotoManagerProps) {
       const uploaded = await uploadOwnPhoto(userId, result.assets[0], photos);
       setPhotos((current) => [...current, uploaded].sort((left, right) => left.position - right.position));
       show('Photo ajoutée. Elle reste privée jusqu’au reveal.');
+      await onPhotoAdded?.(uploaded);
     } catch (error) {
       show(frenchError(error));
     } finally {
@@ -73,6 +76,48 @@ export function PhotoManager({ userId }: PhotoManagerProps) {
       setBusy(false);
     }
   };
+
+  if (mode === 'inline') {
+    return (
+      <View style={styles.inline}>
+        {loading ? (
+          <View style={styles.loader}>
+            <ActivityIndicator color={colors.ink} />
+          </View>
+        ) : (
+          <>
+            {photos.length ? (
+              <View style={styles.inlinePhotos}>
+                {photos.map((photo) => (
+                  <Image
+                    key={photo.id}
+                    source={{ uri: photo.signedUrl }}
+                    contentFit="cover"
+                    style={styles.inlinePhoto}
+                  />
+                ))}
+              </View>
+            ) : (
+              <View style={styles.inlineEmpty}>
+                <Icon name="photo" size={24} color="#A5A3AE" />
+                <Text variant="caption" color={colors.muted} align="center">
+                  Ta photo restera privée jusqu’au reveal mutuel.
+                </Text>
+              </View>
+            )}
+            <Button
+              title={photos.length ? 'Ajouter une photo' : 'Choisir une photo'}
+              kind="gradient"
+              onPress={addPhoto}
+              loading={busy}
+              disabled={photos.length >= 3}
+              style={styles.inlineButton}
+            />
+          </>
+        )}
+      </View>
+    );
+  }
 
   return (
     <Card style={styles.card}>
@@ -148,6 +193,32 @@ const styles = StyleSheet.create({
     marginTop: 18,
     padding: 18,
     shadowOpacity: 0.045,
+  },
+  inline: {
+    width: '100%',
+    marginTop: 14,
+  },
+  inlinePhotos: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  inlinePhoto: {
+    width: 72,
+    height: 90,
+    borderRadius: 14,
+    backgroundColor: colors.surface,
+  },
+  inlineEmpty: {
+    minHeight: 92,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingHorizontal: 16,
+    borderRadius: 18,
+    backgroundColor: colors.surface,
+  },
+  inlineButton: {
+    marginTop: 12,
   },
   heading: {
     flexDirection: 'row',

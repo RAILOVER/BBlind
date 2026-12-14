@@ -12,8 +12,8 @@ import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avatar3D } from '@/features/avatar/Avatar3D';
-import { AvatarThumb } from '@/features/avatar/AvatarThumb';
 import { normalizeAvatar, type AvatarMood } from '@/features/avatar/types';
+import { PhotoManager } from '@/features/profile/PhotoManager';
 import { useRoom } from '@/hooks/useRoom';
 import { frenchError } from '@/lib/errors';
 import { useSessionStore } from '@/stores/session';
@@ -51,12 +51,12 @@ interface ChatScreenProps {
   contactMode?: boolean;
 }
 
-const reactions: { mood: 'happy' | 'laugh' | 'love' | 'shock' | 'wink'; label: string }[] = [
-  { mood: 'happy', label: 'Joie' },
-  { mood: 'laugh', label: 'Rire' },
-  { mood: 'love', label: 'Cœur' },
-  { mood: 'shock', label: 'Surprise' },
-  { mood: 'wink', label: 'Clin d’œil' },
+const reactions: { mood: 'happy' | 'laugh' | 'love' | 'shock' | 'wink'; emoji: string; label: string }[] = [
+  { mood: 'happy', emoji: '😊', label: 'Sourire' },
+  { mood: 'laugh', emoji: '😂', label: 'Rire' },
+  { mood: 'love', emoji: '❤️', label: 'Cœur' },
+  { mood: 'shock', emoji: '😮', label: 'Surprise' },
+  { mood: 'wink', emoji: '😉', label: 'Clin d’œil' },
 ];
 
 const reportReasons: { value: ReportReason; label: string }[] = [
@@ -152,6 +152,7 @@ export function ChatScreen({ roomId, contactMode = false }: ChatScreenProps) {
   const [busy, setBusy] = useState(false);
   const [revealVariant, setRevealVariant] = useState<RevealVariant>('mutual');
   const [revealVisible, setRevealVisible] = useState(false);
+  const [photoGateVisible, setPhotoGateVisible] = useState(false);
   const [revealLoading, setRevealLoading] = useState(false);
   const [partnerPhotos, setPartnerPhotos] = useState<Photo[]>([]);
   const [ownPhotos, setOwnPhotos] = useState<Photo[]>([]);
@@ -236,10 +237,28 @@ export function ChatScreen({ roomId, contactMode = false }: ChatScreenProps) {
   };
 
   const reveal = async () => {
-    if (!room) return;
+    if (!room || !userId) return;
     setRevealVariant('mutual');
+    setRevealLoading(true);
+    try {
+      const photos = await loadOwnPhotos(userId);
+      setOwnPhotos(photos);
+      if (photos.length === 0) {
+        setPhotoGateVisible(true);
+        return;
+      }
+      updateRoom(await requestReveal(roomId));
+    } catch (error) {
+      show(frenchError(error));
+    } finally {
+      setRevealLoading(false);
+    }
+  };
+
+  const onRevealPhotoAdded = async () => {
     try {
       updateRoom(await requestReveal(roomId));
+      setPhotoGateVisible(false);
     } catch (error) {
       show(frenchError(error));
     }
@@ -291,6 +310,14 @@ export function ChatScreen({ roomId, contactMode = false }: ChatScreenProps) {
       setRevealVisible(false);
     } finally {
       setRevealLoading(false);
+    }
+  };
+
+  const retryRevealPhotos = async (side: 'partner' | 'own') => {
+    if (side === 'partner' && partnerId) {
+      setPartnerPhotos(await loadVisiblePhotos(partnerId));
+    } else if (side === 'own' && userId) {
+      setOwnPhotos(await loadOwnPhotos(userId));
     }
   };
 
@@ -426,8 +453,12 @@ export function ChatScreen({ roomId, contactMode = false }: ChatScreenProps) {
           <Icon name="back" />
         </Pressable>
         <View style={styles.pair}>
-          <Avatar3D spec={ownAvatar} mood={ownMood} size={56} />
-          <Avatar3D spec={partnerAvatar} mood={partnerMood} size={56} />
+          <View style={[styles.avatarBadge, styles.ownAvatarBadge]}>
+            <Avatar3D spec={ownAvatar} mood={ownMood} size={72} />
+          </View>
+          <View style={[styles.avatarBadge, styles.partnerAvatarBadge]}>
+            <Avatar3D spec={partnerAvatar} mood={partnerMood} size={72} />
+          </View>
         </View>
         <View style={styles.partnerInfo}>
           <Text variant="caption" style={styles.partnerName} numberOfLines={1}>{partnerName}</Text>
@@ -492,12 +523,12 @@ export function ChatScreen({ roomId, contactMode = false }: ChatScreenProps) {
             <Pressable
               key={item.mood}
               accessibilityRole="button"
+              accessibilityLabel={`Réagir : ${item.label}`}
               disabled={!canChat}
               onPress={() => void sendReaction(item.mood)}
               style={[styles.reaction, !canChat && styles.disabled]}
             >
-              <AvatarThumb spec={{ ...partnerAvatar, eyewear: 'none', headwear: 'none' }} size={24} />
-              <Text variant="caption">{item.label}</Text>
+              <Text variant="body" style={styles.reactionEmoji}>{item.emoji}</Text>
             </Pressable>
           ))}
         </ScrollView>
@@ -538,6 +569,7 @@ export function ChatScreen({ roomId, contactMode = false }: ChatScreenProps) {
               kind="gradient"
               onPress={() => void reveal()}
               disabled={ownRequestedReveal || Boolean(room.revealed_at)}
+              loading={revealLoading}
               style={styles.primaryAction}
             />
           ) : (
@@ -637,6 +669,23 @@ export function ChatScreen({ roomId, contactMode = false }: ChatScreenProps) {
         <Button title="Envoyer le signalement" onPress={() => void submitReport()} loading={busy} />
       </Sheet>
 
+      <Sheet visible={photoGateVisible} onClose={() => setPhotoGateVisible(false)}>
+        <View style={styles.sheetHandle} />
+        <Text variant="heading" style={styles.sheetTitle}>
+          Ajoute une photo pour te révéler
+        </Text>
+        <Text variant="body" color={colors.muted}>
+          Tu pourras continuer dès qu’une photo privée est ajoutée.
+        </Text>
+        {userId ? (
+          <PhotoManager
+            userId={userId}
+            mode="inline"
+            onPhotoAdded={onRevealPhotoAdded}
+          />
+        ) : null}
+      </Sheet>
+
       <Modal
         transparent
         visible={dialog !== null}
@@ -678,11 +727,14 @@ export function ChatScreen({ roomId, contactMode = false }: ChatScreenProps) {
         loading={revealLoading}
         variant={revealVariant}
         partnerName={partnerName}
+        ownAvatar={ownAvatar}
+        partnerAvatar={partnerAvatar}
         partnerPhotos={partnerPhotos}
         ownPhotos={ownPhotos}
         isContact={isContact}
         contactPending={ownRequestedContact}
         onKeepContact={() => void keepContact()}
+        onRetryPhotos={retryRevealPhotos}
         onClose={() => setRevealVisible(false)}
       />
     </SafeAreaView>
@@ -727,6 +779,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     marginLeft: 2,
+    gap: 3,
+  },
+  avatarBadge: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    overflow: 'hidden',
+  },
+  ownAvatarBadge: {
+    backgroundColor: '#FFE4EE',
+  },
+  partnerAvatarBadge: {
+    backgroundColor: '#F1F0F4',
   },
   partnerInfo: {
     flex: 1,
@@ -812,13 +877,16 @@ const styles = StyleSheet.create({
     paddingBottom: 10,
   },
   reaction: {
-    minHeight: 38,
-    flexDirection: 'row',
+    width: 46,
+    height: 42,
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 10,
+    justifyContent: 'center',
     borderRadius: 20,
     backgroundColor: colors.surface,
+  },
+  reactionEmoji: {
+    fontSize: 20,
+    lineHeight: 24,
   },
   inputRow: {
     flexDirection: 'row',

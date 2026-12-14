@@ -4,12 +4,13 @@ import {
   Pressable,
   StyleSheet,
   type StyleProp,
+  type TextStyle,
   type ViewStyle,
 } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
 import { pressHaptic } from '@/lib/haptics';
-import { Text } from './Text';
+import { Text, type TextVariant } from './Text';
 import { colors, radii } from './theme';
 
 type ButtonKind = 'primary' | 'outline' | 'gradient' | 'soft' | 'danger';
@@ -22,6 +23,9 @@ interface ButtonProps {
   loading?: boolean;
   style?: StyleProp<ViewStyle>;
   compact?: boolean;
+  labelVariant?: TextVariant;
+  labelStyle?: StyleProp<TextStyle>;
+  numberOfLines?: number;
 }
 
 const AnimatedView = Animated.View;
@@ -34,6 +38,9 @@ export function Button({
   loading = false,
   style,
   compact = false,
+  labelVariant = 'body',
+  labelStyle,
+  numberOfLines,
 }: ButtonProps) {
   const scale = useSharedValue(1);
   const animatedStyle = useAnimatedStyle(() => ({
@@ -79,7 +86,12 @@ export function Button({
         {loading ? (
           <ActivityIndicator color={foreground} />
         ) : (
-          <Text variant="body" color={foreground} style={styles.label}>
+          <Text
+            variant={labelVariant}
+            numberOfLines={numberOfLines}
+            color={foreground}
+            style={[styles.label, labelStyle]}
+          >
             {title}
           </Text>
         )}

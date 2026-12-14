@@ -1,9 +1,11 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GLView } from 'expo-gl';
 import * as THREE from 'three';
-import { PanResponder, StyleSheet, Text, View } from 'react-native';
+import { AppState, PanResponder, StyleSheet, Text, View } from 'react-native';
+import { useIsFocused } from 'expo-router';
 import { buildAvatarScene } from './scene';
 import { AvatarMood, AvatarSpec } from './types';
+import { AvatarThumb } from './AvatarThumb';
 
 type GLContext = Parameters<
   NonNullable<React.ComponentProps<typeof GLView>['onContextCreate']>
@@ -72,11 +74,16 @@ const Avatar3DComponent = ({
   const builtRef = useRef<ReturnType<typeof buildAvatarScene> | null>(null);
   const frameRef = useRef<number | null>(null);
   const mountedRef = useRef(false);
+  const canRenderRef = useRef(false);
   const sizeRef = useRef(size);
   const moodRef = useRef(mood);
   const specRef = useRef(spec);
   const dragStartRef = useRef({ x: 0, y: 0 });
   const rotationRef = useRef({ x: 0, y: 0 });
+  const isFocused = useIsFocused();
+  const [appActive, setAppActive] = useState(
+    AppState.currentState === null || AppState.currentState === 'active'
+  );
   const [showFallback, setShowFallback] = useState(false);
   const specKey = JSON.stringify(spec);
 
@@ -100,6 +107,50 @@ const Avatar3DComponent = ({
     builtRef.current = next;
     previous?.dispose();
     return true;
+  }, []);
+
+  const stopLoop = useCallback(() => {
+    if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
+    frameRef.current = null;
+  }, []);
+
+  const releaseGL = useCallback(() => {
+    stopLoop();
+    builtRef.current?.dispose();
+    builtRef.current = null;
+    rendererRef.current?.dispose();
+    rendererRef.current = null;
+    glRef.current = null;
+  }, [stopLoop]);
+
+  const startLoop = useCallback(() => {
+    if (
+      !mountedRef.current ||
+      !canRenderRef.current ||
+      frameRef.current !== null ||
+      !rendererRef.current ||
+      !glRef.current ||
+      !builtRef.current
+    ) {
+      return;
+    }
+
+    const startedAt = performance.now();
+    const renderFrame = (now: number) => {
+      frameRef.current = null;
+      if (!mountedRef.current || !canRenderRef.current) return;
+      const built = builtRef.current;
+      const activeRenderer = rendererRef.current;
+      const activeGL = glRef.current;
+      if (built && activeRenderer && activeGL) {
+        built.update((now - startedAt) / 1000, moodRef.current, rotationRef.current);
+        activeRenderer.render(built.scene, built.camera);
+        activeGL.endFrameEXP();
+      }
+      frameRef.current = requestAnimationFrame(renderFrame);
+    };
+
+    frameRef.current = requestAnimationFrame(renderFrame);
   }, []);
 
   const onContextCreate = useCallback(
@@ -134,22 +185,7 @@ const Avatar3DComponent = ({
         rendererRef.current = renderer;
         if (!installScene()) throw new Error('Unable to build avatar scene');
         setShowFallback(false);
-
-        const startedAt = performance.now();
-        const renderFrame = (now: number) => {
-          if (!mountedRef.current) return;
-          const built = builtRef.current;
-          const activeRenderer = rendererRef.current;
-          const activeGL = glRef.current;
-          if (built && activeRenderer && activeGL) {
-            built.update((now - startedAt) / 1000, moodRef.current, rotationRef.current);
-            activeRenderer.render(built.scene, built.camera);
-            activeGL.endFrameEXP();
-          }
-          frameRef.current = requestAnimationFrame(renderFrame);
-        };
-
-        frameRef.current = requestAnimationFrame(renderFrame);
+        startLoop();
       } catch {
         builtRef.current?.dispose();
         builtRef.current = null;
@@ -158,7 +194,7 @@ const Avatar3DComponent = ({
         setShowFallback(true);
       }
     },
-    [installScene]
+    [installScene, startLoop]
   );
 
   useEffect(() => {
@@ -181,16 +217,29 @@ const Avatar3DComponent = ({
 
   useEffect(() => {
     mountedRef.current = true;
+    startLoop();
     return () => {
       mountedRef.current = false;
-      if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
-      builtRef.current?.dispose();
-      builtRef.current = null;
-      rendererRef.current?.dispose();
-      rendererRef.current = null;
-      glRef.current = null;
+      releaseGL();
     };
+  }, [releaseGL, startLoop]);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      setAppActive(state === 'active');
+    });
+    return () => subscription.remove();
   }, []);
+
+  useEffect(() => {
+    canRenderRef.current = isFocused && appActive;
+    if (canRenderRef.current) {
+      startLoop();
+      return;
+    }
+    stopLoop();
+    if (!isFocused) releaseGL();
+  }, [appActive, isFocused, releaseGL, startLoop, stopLoop]);
 
   const startDrag = useCallback(() => {
     dragStartRef.current = rotationRef.current;
@@ -213,8 +262,14 @@ const Avatar3DComponent = ({
       onDragStart={startDrag}
       onDragMove={updateDrag}
     >
-      <GLView style={StyleSheet.absoluteFill} onContextCreate={onContextCreate} />
-      {showFallback ? (
+      {isFocused ? (
+        <GLView style={StyleSheet.absoluteFill} onContextCreate={onContextCreate} />
+      ) : (
+        <View style={styles.staticPlaceholder}>
+          <AvatarThumb spec={spec} size={size} />
+        </View>
+      )}
+      {isFocused && showFallback ? (
         <View
           style={[
             styles.fallback,
@@ -254,5 +309,12 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontWeight: '900',
     letterSpacing: 1,
+  },
+  staticPlaceholder: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });
