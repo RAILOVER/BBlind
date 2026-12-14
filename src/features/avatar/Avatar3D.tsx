@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { AppState, PanResponder, StyleSheet, Text, View } from 'react-native';
 import { useIsFocused } from 'expo-router';
 import { buildAvatarScene } from './scene';
-import { AvatarMood, AvatarSpec } from './types';
+import type { AvatarMood, AvatarSpec } from './types';
 import { AvatarThumb } from './AvatarThumb';
 
 type GLContext = Parameters<
@@ -14,6 +14,7 @@ type GLContext = Parameters<
 interface Avatar3DProps {
   spec: AvatarSpec;
   mood?: AvatarMood;
+  talkingLevel?: number;
   size: number;
   interactive?: boolean;
 }
@@ -27,12 +28,16 @@ interface AvatarGestureSurfaceProps {
 }
 
 const fallbackColors: Record<AvatarSpec['topColor'], string> = {
-  ink: '#28263B',
-  coral: '#F06B68',
-  magenta: '#D73B83',
-  cream: '#BBAA93',
-  sky: '#67B6DF',
-  mint: '#64C7A9',
+  white: '#EDE9E5',
+  cream: '#D9CBB5',
+  black: '#28252B',
+  navy: '#344B69',
+  sage: '#8BA78B',
+  sky: '#75A9D1',
+  coral: '#E77673',
+  magenta: '#D94D91',
+  lilac: '#8C6CB8',
+  mustard: '#D0A343',
 };
 
 const AvatarGestureSurface = memo(function AvatarGestureSurface({
@@ -65,7 +70,8 @@ const AvatarGestureSurface = memo(function AvatarGestureSurface({
 
 const Avatar3DComponent = ({
   spec,
-  mood = 'idle',
+  mood = 'neutral',
+  talkingLevel = 0,
   size,
   interactive = false,
 }: Avatar3DProps) => {
@@ -77,6 +83,7 @@ const Avatar3DComponent = ({
   const canRenderRef = useRef(false);
   const sizeRef = useRef(size);
   const moodRef = useRef(mood);
+  const talkingRef = useRef(talkingLevel);
   const specRef = useRef(spec);
   const dragStartRef = useRef({ x: 0, y: 0 });
   const rotationRef = useRef({ x: 0, y: 0 });
@@ -90,8 +97,11 @@ const Avatar3DComponent = ({
   useEffect(() => {
     sizeRef.current = size;
     moodRef.current = mood;
+    talkingRef.current = talkingLevel;
     specRef.current = spec;
-  }, [mood, size, spec]);
+    builtRef.current?.setMood(mood);
+    builtRef.current?.setTalking(talkingLevel);
+  }, [mood, size, spec, talkingLevel]);
 
   const installScene = useCallback(() => {
     const renderer = rendererRef.current;
@@ -104,6 +114,8 @@ const Avatar3DComponent = ({
     const height = gl.drawingBufferHeight || sizeRef.current;
     next.camera.aspect = width / height;
     next.camera.updateProjectionMatrix();
+    next.setMood(moodRef.current);
+    next.setTalking(talkingRef.current);
     builtRef.current = next;
     previous?.dispose();
     return true;
@@ -143,7 +155,7 @@ const Avatar3DComponent = ({
       const activeRenderer = rendererRef.current;
       const activeGL = glRef.current;
       if (built && activeRenderer && activeGL) {
-        built.update((now - startedAt) / 1000, moodRef.current, rotationRef.current);
+        built.update((now - startedAt) / 1000, rotationRef.current);
         activeRenderer.render(built.scene, built.camera);
         activeGL.endFrameEXP();
       }

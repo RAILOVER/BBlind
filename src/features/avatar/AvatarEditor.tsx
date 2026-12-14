@@ -1,7 +1,11 @@
 import React from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Avatar3D } from './Avatar3D';
-import { AvatarSpec } from './types';
+import {
+  avatarOptionForCatalogSkin,
+  type AvatarPart,
+  type AvatarSpec,
+} from './types';
 import { Text } from '@/ui/Text';
 import { Chip } from '@/ui/Chip';
 import { Card } from '@/ui/Card';
@@ -10,78 +14,128 @@ import { colors } from '@/ui/theme';
 import { pressHaptic } from '@/lib/haptics';
 import type { Skin } from '@/services/skins';
 
-type AvatarPart = keyof AvatarSpec;
-
 const categories: { key: AvatarPart; label: string; values: string[] }[] = [
-  { key: 'skin', label: 'Peau', values: ['porcelain', 'peach', 'tan', 'bronze', 'deep'] },
-  { key: 'hair', label: 'Cheveux', values: ['buzz', 'crop', 'bob', 'long', 'curls', 'bun'] },
-  { key: 'hairColor', label: 'Couleur', values: ['black', 'brown', 'blonde', 'ginger', 'pink', 'blue'] },
-  { key: 'eyewear', label: 'Lunettes', values: ['none', 'round', 'shades', 'visor', 'heart'] },
-  { key: 'headwear', label: 'Tête', values: ['none', 'beanie', 'cap', 'headphones', 'halo', 'crown'] },
-  { key: 'top', label: 'Haut', values: ['tee', 'hoodie', 'turtleneck', 'jacket', 'varsity'] },
-  { key: 'topColor', label: 'Couleur haut', values: ['ink', 'coral', 'magenta', 'cream', 'sky', 'mint'] },
+  { key: 'skin', label: 'Peau', values: ['porcelain', 'light', 'warm', 'tan', 'brown', 'deep'] },
+  {
+    key: 'hairStyle',
+    label: 'Cheveux',
+    values: ['long', 'bob', 'short', 'buzz', 'ponytail', 'bun', 'curls', 'spiky', 'wavy_long', 'pigtails'],
+  },
+  {
+    key: 'hairColor',
+    label: 'Couleur',
+    values: ['black', 'dark_brown', 'brown', 'ginger', 'blonde', 'pink', 'lilac', 'blue'],
+  },
+  { key: 'top', label: 'Haut', values: ['tee', 'hoodie', 'sweater', 'shirt', 'jacket'] },
+  {
+    key: 'topColor',
+    label: 'Couleur haut',
+    values: ['white', 'cream', 'black', 'navy', 'sage', 'sky', 'coral', 'magenta', 'lilac', 'mustard'],
+  },
+  { key: 'bottom', label: 'Bas', values: ['jeans', 'joggers', 'shorts', 'skirt'] },
+  {
+    key: 'bottomColor',
+    label: 'Couleur bas',
+    values: ['white', 'cream', 'black', 'navy', 'sage', 'sky', 'coral', 'magenta', 'lilac', 'mustard'],
+  },
+  { key: 'hat', label: 'Chapeau', values: ['none', 'bucket', 'beanie', 'cap_back', 'cap_front', 'beret'] },
+  { key: 'glasses', label: 'Lunettes', values: ['none', 'round', 'square', 'sunglasses'] },
+  { key: 'eyes', label: 'Yeux', values: ['round', 'sleepy', 'sparkle', 'lashes'] },
+  { key: 'facing', label: 'Vue', values: ['right', 'left', 'front'] },
 ];
 
 const optionLabels: Record<string, string> = {
   porcelain: 'Porcelaine',
-  peach: 'Pêche',
+  light: 'Clair',
+  warm: 'Doré',
   tan: 'Miel',
-  bronze: 'Bronze',
+  brown: 'Brun',
   deep: 'Ébène',
-  buzz: 'Ras',
-  crop: 'Court',
+  long: 'Longs',
   bob: 'Carré',
-  long: 'Long',
-  curls: 'Boucles',
+  short: 'Court',
+  buzz: 'Ras',
+  ponytail: 'Queue-de-cheval',
   bun: 'Chignon',
+  curls: 'Boucles',
+  spiky: 'Ébouriffé',
+  wavy_long: 'Ondulés',
+  pigtails: 'Couettes',
   black: 'Noir',
-  brown: 'Châtain',
-  blonde: 'Blond',
+  dark_brown: 'Brun foncé',
   ginger: 'Cuivré',
+  blonde: 'Blond',
   pink: 'Rose',
+  lilac: 'Lilas',
   blue: 'Bleu',
-  none: 'Sans',
-  round: 'Rondes',
-  shades: 'Solaire',
-  visor: 'Visière',
-  heart: 'Cœur',
-  beanie: 'Bonnet',
-  cap: 'Casquette',
-  headphones: 'Casque',
-  halo: 'Halo',
-  crown: 'Couronne',
   tee: 'T-shirt',
   hoodie: 'Sweat',
-  turtleneck: 'Col roulé',
+  sweater: 'Pull',
+  shirt: 'Chemise',
   jacket: 'Veste',
-  varsity: 'Varsity',
-  ink: 'Noir',
+  white: 'Blanc',
+  cream: 'Crème',
+  navy: 'Marine',
+  sage: 'Sauge',
+  sky: 'Ciel',
   coral: 'Corail',
   magenta: 'Magenta',
-  cream: 'Crème',
-  sky: 'Ciel',
-  mint: 'Menthe',
+  mustard: 'Moutarde',
+  jeans: 'Jean',
+  joggers: 'Jogging',
+  shorts: 'Short',
+  skirt: 'Jupe',
+  none: 'Sans',
+  bucket: 'Seau',
+  beanie: 'Bonnet',
+  cap_back: 'Casquette dos',
+  cap_front: 'Casquette',
+  beret: 'Béret',
+  round: 'Ronds',
+  square: 'Carrés',
+  sunglasses: 'Solaires',
+  sleepy: 'Endormis',
+  sparkle: 'Étoilés',
+  lashes: 'Cils',
+  right: '3/4 droite',
+  left: '3/4 gauche',
+  front: 'Face',
 };
 
 const colorValues: Record<string, string> = {
-  porcelain: '#F6D9CF',
-  peach: '#EEB99E',
-  tan: '#C98762',
-  bronze: '#9A5B41',
-  deep: '#60392F',
-  black: '#25232B',
-  brown: '#674539',
-  blonde: '#E7BD68',
-  ginger: '#C86443',
-  pink: '#E276A3',
-  blue: '#5683D5',
-  ink: '#28263B',
-  coral: '#F06B68',
-  magenta: '#D73B83',
-  cream: '#F1E4D1',
-  sky: '#67B6DF',
-  mint: '#64C7A9',
+  porcelain: '#F4D8CF',
+  light: '#E8B99B',
+  warm: '#D8946F',
+  tan: '#B87759',
+  brown: '#85533D',
+  deep: '#563629',
+  black: '#28252B',
+  dark_brown: '#42302B',
+  ginger: '#B95F3D',
+  blonde: '#D4AE68',
+  pink: '#D975A6',
+  lilac: '#8C6CB8',
+  blue: '#4775AE',
+  white: '#FFFDFB',
+  cream: '#F4E9D3',
+  navy: '#344B69',
+  sage: '#8BA78B',
+  sky: '#75A9D1',
+  coral: '#E77673',
+  magenta: '#D94D91',
+  mustard: '#D0A343',
 };
+
+function matchingPremiumSkin(catalog: Skin[], part: AvatarPart, value: string) {
+  return catalog.find((entry) => {
+    const option = avatarOptionForCatalogSkin(entry.part, entry.value);
+    return (
+      option?.part === part &&
+      option.value === value &&
+      entry.unlock !== 'free'
+    );
+  });
+}
 
 interface AvatarEditorProps {
   value: AvatarSpec;
@@ -104,9 +158,7 @@ export function AvatarEditor({
   const activeCategory = categories.find((category) => category.key === activePart) ?? categories[0];
 
   const choose = (option: string) => {
-    const skin = catalog.find(
-      (entry) => entry.part === activePart && entry.value === option && entry.unlock !== 'free'
-    );
+    const skin = matchingPremiumSkin(catalog, activePart, option);
     if (skin && !ownedSkinIds.includes(skin.id)) {
       onPremiumPress(skin);
       return;
@@ -142,17 +194,15 @@ export function AvatarEditor({
 
       <View style={styles.grid}>
         {activeCategory.values.map((option) => {
-          const skin = catalog.find(
-            (entry) =>
-              entry.part === activePart && entry.value === option && entry.unlock !== 'free'
-          );
+          const skin = matchingPremiumSkin(catalog, activePart, option);
           const locked = Boolean(skin && !ownedSkinIds.includes(skin.id));
           const selected = value[activePart] === option;
-          const badge = skin?.unlock === 'referral'
-            ? `${skin.referral_tier ?? 3} parrainages`
-            : skin?.product_id
-              ? prices[skin.product_id] ?? 'Premium'
-              : null;
+          const badge =
+            skin?.unlock === 'referral'
+              ? `${skin.referral_tier ?? 3} parrainages`
+              : skin?.product_id
+                ? prices[skin.product_id] ?? 'Premium'
+                : null;
 
           return (
             <Pressable
@@ -174,7 +224,9 @@ export function AvatarEditor({
               {locked && badge ? (
                 <View style={styles.badge}>
                   <Icon name="lock" size={10} color={colors.ink} />
-                  <Text variant="caption" color={colors.ink} style={styles.badgeText}>{badge}</Text>
+                  <Text variant="caption" color={colors.ink} style={styles.badgeText}>
+                    {badge}
+                  </Text>
                 </View>
               ) : null}
             </Pressable>

@@ -12,7 +12,11 @@ import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avatar3D } from '@/features/avatar/Avatar3D';
-import { normalizeAvatar, type AvatarMood } from '@/features/avatar/types';
+import {
+  normalizeAvatar,
+  type AvatarMood,
+  type AvatarReactionMood,
+} from '@/features/avatar/types';
 import { PhotoManager } from '@/features/profile/PhotoManager';
 import { useRoom } from '@/hooks/useRoom';
 import { frenchError } from '@/lib/errors';
@@ -58,6 +62,12 @@ const reactions: { mood: 'happy' | 'laugh' | 'love' | 'shock' | 'wink'; emoji: s
   { mood: 'shock', emoji: '😮', label: 'Surprise' },
   { mood: 'wink', emoji: '😉', label: 'Clin d’œil' },
 ];
+
+function avatarMoodForReaction(mood: AvatarReactionMood): AvatarMood {
+  if (mood === 'shock') return 'surprised';
+  if (mood === 'wink') return 'happy';
+  return mood;
+}
 
 const reportReasons: { value: ReportReason; label: string }[] = [
   { value: 'harassment', label: 'Harcèlement' },
@@ -188,8 +198,9 @@ export function ChatScreen({ roomId, contactMode = false }: ChatScreenProps) {
     [messages]
   );
   const partnerMood: AvatarMood =
-    reaction && reaction.senderId === partnerId ? reaction.mood : 'idle';
-  const ownMood: AvatarMood = reaction && reaction.senderId === userId ? reaction.mood : 'idle';
+    reaction && reaction.senderId === partnerId ? avatarMoodForReaction(reaction.mood) : 'neutral';
+  const ownMood: AvatarMood =
+    reaction && reaction.senderId === userId ? avatarMoodForReaction(reaction.mood) : 'neutral';
 
   useEffect(() => {
     if (!room?.revealed_at || countdown !== 0 || !partnerId || !userId) return;

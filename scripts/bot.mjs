@@ -39,13 +39,17 @@ const supabase = createClient(supabaseUrl, supabaseAnonKey, {
 
 const oneOf = (items) => items[Math.floor(Math.random() * items.length)];
 const avatar = {
-  skin: oneOf(['porcelain', 'peach', 'tan', 'bronze', 'deep']),
-  hair: oneOf(['buzz', 'crop', 'bob', 'long', 'curls', 'bun']),
-  hairColor: oneOf(['black', 'brown', 'blonde', 'ginger']),
-  eyewear: oneOf(['none', 'round', 'shades']),
-  headwear: oneOf(['none', 'beanie', 'cap']),
-  top: oneOf(['tee', 'hoodie', 'turtleneck']),
-  topColor: oneOf(['ink', 'coral', 'magenta', 'cream', 'sky', 'mint']),
+  skin: oneOf(['porcelain', 'light', 'warm', 'tan', 'brown', 'deep']),
+  hairStyle: oneOf(['long', 'bob', 'short', 'buzz', 'ponytail', 'bun', 'curls', 'spiky', 'wavy_long', 'pigtails']),
+  hairColor: oneOf(['black', 'dark_brown', 'brown', 'ginger', 'blonde', 'pink', 'lilac', 'blue']),
+  top: oneOf(['tee', 'hoodie', 'sweater', 'shirt', 'jacket']),
+  topColor: oneOf(['white', 'cream', 'black', 'navy', 'sage', 'sky', 'coral', 'magenta', 'lilac', 'mustard']),
+  bottom: oneOf(['jeans', 'joggers', 'shorts', 'skirt']),
+  bottomColor: oneOf(['white', 'cream', 'black', 'navy', 'sage', 'sky', 'coral', 'magenta', 'lilac', 'mustard']),
+  hat: oneOf(['none', 'bucket', 'beanie', 'cap_back', 'cap_front', 'beret']),
+  glasses: oneOf(['none', 'round', 'square', 'sunglasses']),
+  eyes: oneOf(['round', 'sleepy', 'sparkle', 'lashes']),
+  facing: oneOf(['left', 'right', 'front']),
 };
 
 const replies = [

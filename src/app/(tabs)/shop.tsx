@@ -2,7 +2,12 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import { Avatar3D } from '@/features/avatar/Avatar3D';
-import { normalizeAvatar, type AvatarSpec } from '@/features/avatar/types';
+import {
+  avatarOptionForCatalogSkin,
+  normalizeAvatar,
+  type AvatarPart,
+  type AvatarSpec,
+} from '@/features/avatar/types';
 import { purchaseAndWait, loadProductPrice, purchasesAvailable } from '@/lib/purchases';
 import { frenchError } from '@/lib/errors';
 import { useSessionStore } from '@/stores/session';
@@ -18,12 +23,12 @@ import { useToast } from '@/ui/Toast';
 import { colors } from '@/ui/theme';
 import type { Skin } from '@/services/skins';
 
-const parts: { value: string; label: string }[] = [
+const parts: { value: AvatarPart; label: string }[] = [
   { value: 'skin', label: 'Peau' },
-  { value: 'hair', label: 'Cheveux' },
+  { value: 'hairStyle', label: 'Cheveux' },
   { value: 'hairColor', label: 'Couleur' },
-  { value: 'eyewear', label: 'Lunettes' },
-  { value: 'headwear', label: 'Tête' },
+  { value: 'glasses', label: 'Lunettes' },
+  { value: 'hat', label: 'Tête' },
   { value: 'top', label: 'Haut' },
   { value: 'topColor', label: 'Couleur haut' },
 ];
@@ -42,13 +47,16 @@ export default function ShopScreen() {
   const reloadSkins = useSkinsStore((state) => state.load);
   const reloadProfile = useProfileStore((state) => state.load);
   const { show } = useToast();
-  const [selectedPart, setSelectedPart] = useState<string | null>(null);
+  const [selectedPart, setSelectedPart] = useState<AvatarPart | null>(null);
   const [previewOverride, setPreviewOverride] = useState<AvatarSpec | null>(null);
   const preview = previewOverride ?? normalizeAvatar(profile?.avatar);
   const [prices, setPrices] = useState<Record<string, string>>({});
   const [busyProduct, setBusyProduct] = useState<string | null>(null);
   const availableParts = useMemo(
-    () => parts.filter((item) => catalog.some((skin) => skin.part === item.value)),
+    () =>
+      parts.filter((item) =>
+        catalog.some((skin) => avatarOptionForCatalogSkin(skin.part, skin.value)?.part === item.value)
+      ),
     [catalog]
   );
   const part = selectedPart && availableParts.some((item) => item.value === selectedPart)
@@ -69,12 +77,20 @@ export default function ShopScreen() {
     };
   }, [catalog, userId]);
 
-  const skins = useMemo(() => catalog.filter((skin) => skin.part === part), [catalog, part]);
+  const skins = useMemo(
+    () =>
+      catalog.filter(
+        (skin) => avatarOptionForCatalogSkin(skin.part, skin.value)?.part === part
+      ),
+    [catalog, part]
+  );
 
   const equip = async (skin: Skin) => {
     if (!userId || !profile) return;
+    const option = avatarOptionForCatalogSkin(skin.part, skin.value);
+    if (!option) return;
     try {
-      const avatar = { ...preview, [skin.part]: skin.value } as AvatarSpec;
+      const avatar = { ...preview, [option.part]: option.value } as AvatarSpec;
       await updateProfile(userId, { avatar });
       setPreviewOverride(avatar);
       show(`${skin.name} équipé.`);
@@ -117,9 +133,11 @@ export default function ShopScreen() {
   };
 
   const updatePreview = (skin: Skin) => {
+    const option = avatarOptionForCatalogSkin(skin.part, skin.value);
+    if (!option) return;
     setPreviewOverride((current) => ({
       ...(current ?? normalizeAvatar(profile?.avatar)),
-      [skin.part]: skin.value,
+      [option.part]: option.value,
     } as AvatarSpec));
   };
 
@@ -171,7 +189,8 @@ export default function ShopScreen() {
       <View style={styles.grid}>
         {skins.map((skin) => {
           const owned = ownedSkinIds.includes(skin.id);
-          const selected = preview[skin.part as keyof AvatarSpec] === skin.value;
+          const option = avatarOptionForCatalogSkin(skin.part, skin.value);
+          const selected = option ? preview[option.part] === option.value : false;
           const waitingForWebhook = busyProduct === skin.product_id;
           return (
             <Pressable
