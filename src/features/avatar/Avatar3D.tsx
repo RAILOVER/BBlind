@@ -25,6 +25,11 @@ export interface AvatarPartnerProps {
   voiceLevel?: number;
 }
 
+interface AvatarStage {
+  zoom: number;
+  verticalOffset: number;
+}
+
 interface Avatar3DProps {
   spec: AvatarSpec;
   mood?: AvatarMood;
@@ -32,6 +37,7 @@ interface Avatar3DProps {
   speaking?: boolean;
   voiceLevel?: number;
   partner?: AvatarPartnerProps;
+  stage?: AvatarStage;
   size: number;
   interactive?: boolean;
   fullBleed?: boolean;
@@ -94,6 +100,7 @@ const Avatar3DComponent = ({
   speaking = false,
   voiceLevel,
   partner,
+  stage,
   size,
   interactive = false,
   fullBleed = false,
@@ -110,7 +117,15 @@ const Avatar3DComponent = ({
   const viewportRef = useRef({ width: size, height: size });
   const dragStartRef = useRef({ x: 0, y: 0 });
   const rotationRef = useRef({ x: 0, y: 0 });
-  const currentPropsRef = useRef({ spec, mood, talkingLevel, speaking, voiceLevel, partner });
+  const currentPropsRef = useRef({
+    spec,
+    mood,
+    talkingLevel,
+    speaking,
+    voiceLevel,
+    partner,
+    stage,
+  });
 
   const isFocused = useIsFocused();
   const [appActive, setAppActive] = useState(
@@ -118,7 +133,7 @@ const Avatar3DComponent = ({
   );
   const [loading, setLoading] = useState(true);
   const [showFallback, setShowFallback] = useState(false);
-  const avatarKey = JSON.stringify([spec, partner?.spec ?? null]);
+  const avatarKey = JSON.stringify([spec, partner?.spec ?? null, stage ?? null]);
 
   const stopLoop = useCallback(() => {
     if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
@@ -178,6 +193,8 @@ const Avatar3DComponent = ({
           const current = currentPropsRef.current;
           next = await buildAvatarScene(current.spec, {
             partner: current.partner,
+            stageZoom: current.stage?.zoom,
+            stageOffset: current.stage?.verticalOffset,
           });
         } catch {
           clearAvatarAssetCache();
@@ -320,7 +337,15 @@ const Avatar3DComponent = ({
   }, [appActive, isFocused, releaseGL, startLoop, stopLoop]);
 
   useEffect(() => {
-    currentPropsRef.current = { spec, mood, talkingLevel, speaking, voiceLevel, partner };
+    currentPropsRef.current = {
+      spec,
+      mood,
+      talkingLevel,
+      speaking,
+      voiceLevel,
+      partner,
+      stage,
+    };
     const built = builtRef.current;
     if (!built) return;
     built.setMood(mood);
@@ -330,7 +355,7 @@ const Avatar3DComponent = ({
     );
     built.setPartnerMood(partner?.mood ?? 'neutral');
     built.setPartnerSpeaking(partner?.speaking ?? false, partner?.voiceLevel);
-  }, [mood, partner, spec, speaking, talkingLevel, voiceLevel]);
+  }, [mood, partner, spec, speaking, stage, talkingLevel, voiceLevel]);
 
   const startDrag = useCallback(() => {
     dragStartRef.current = rotationRef.current;

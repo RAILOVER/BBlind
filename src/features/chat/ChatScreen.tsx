@@ -89,6 +89,12 @@ const venueImages: Record<RoomVenue, number> = {
   dinner: require('../../../assets/venues/dinner.png'),
 };
 
+const roomStageLayout = {
+  park: { zoom: 1.65, verticalOffset: 0.28 },
+  plane: { zoom: 1.65, verticalOffset: 0.32 },
+  dinner: { zoom: 1.65, verticalOffset: 0.18 },
+} satisfies Record<RoomVenue, { zoom: number; verticalOffset: number }>;
+
 type DialogAction = 'next' | 'leave' | 'block' | 'remove' | null;
 type RevealVariant = 'mutual' | 'paid' | 'photos';
 
@@ -212,6 +218,25 @@ export function ChatScreen({
   const partnerName = partner?.username ?? 'Cette personne';
   const ownAvatar = normalizeAvatar(profile?.avatar);
   const partnerAvatar = normalizeAvatar(partner?.avatar);
+  const isBotPartner = Boolean(partner?.username?.toLowerCase().includes('(bot)'));
+  const roomPartnerAvatar = isBotPartner
+    ? {
+        ...partnerAvatar,
+        hairStyle: 'bob' as const,
+        skin:
+          partnerAvatar.skin === ownAvatar.skin
+            ? ownAvatar.skin === 'peach'
+              ? 'wheat'
+              : 'peach'
+            : partnerAvatar.skin,
+        hairColor:
+          partnerAvatar.hairColor === ownAvatar.hairColor
+            ? ownAvatar.hairColor === 'ink'
+              ? 'copper'
+              : 'ink'
+            : partnerAvatar.hairColor,
+      }
+    : partnerAvatar;
   const ownRequestedReveal = room
     ? room.user_a === userId
       ? room.reveal_a
@@ -241,7 +266,7 @@ export function ChatScreen({
   const roomStartedAt = room ? Date.parse(room.created_at) : stageNow;
   const roomElapsed = Math.max(0, Math.floor((stageNow - roomStartedAt) / 1000));
   const partnerTalking =
-    Boolean(partner?.username?.toLowerCase().includes('(bot)')) &&
+    isBotPartner &&
     Math.floor(stageNow / 1000) % 8 >= 1 &&
     Math.floor(stageNow / 1000) % 8 <= 4;
   const roomAvatarSize = Math.max(
@@ -676,10 +701,11 @@ export function ChatScreen({
             mood={ownMood}
             speaking={micEnabled}
             partner={{
-              spec: partnerAvatar,
+              spec: roomPartnerAvatar,
               mood: partnerMood,
               speaking: partnerTalking,
             }}
+            stage={roomStageLayout[selectedVenue]}
             size={roomAvatarSize}
             fullBleed
             style={StyleSheet.absoluteFill}

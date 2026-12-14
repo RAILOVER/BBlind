@@ -21,6 +21,8 @@ interface AvatarPairOptions {
 
 interface SceneOptions {
   partner?: AvatarPairOptions;
+  stageZoom?: number;
+  stageOffset?: number;
 }
 
 interface SceneRotation {
@@ -282,6 +284,40 @@ function updateAvatar(model: AvatarModel, elapsedSeconds: number, delta: number)
   setMorph(model, 'mouth_open', model.mouthValue);
 }
 
+function createContactShadow(): THREE.Mesh<
+  THREE.PlaneGeometry,
+  THREE.ShaderMaterial
+> {
+  const shadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.5, 0.32),
+    new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      toneMapped: false,
+      uniforms: { opacity: { value: 0.18 } },
+      vertexShader: `
+        varying vec2 shadowUv;
+        void main() {
+          shadowUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        varying vec2 shadowUv;
+        uniform float opacity;
+        void main() {
+          float radius = length((shadowUv - vec2(0.5)) * 2.0);
+          float alpha = opacity * (1.0 - smoothstep(0.15, 1.0, radius));
+          gl_FragColor = vec4(0.07, 0.065, 0.06, alpha);
+        }
+      `,
+    })
+  );
+  shadow.rotation.x = -Math.PI / 2;
+  return shadow;
+}
+
 export async function buildAvatarScene(
   spec: AvatarSpec,
   options: SceneOptions = {}
@@ -306,8 +342,8 @@ export async function buildAvatarScene(
     partner = await createAvatar(options.partner.spec);
     local.root.scale.setScalar(0.88);
     partner.root.scale.setScalar(0.88);
-    local.root.position.x = -0.43;
-    partner.root.position.x = 0.43;
+    local.root.position.x = -0.31;
+    partner.root.position.x = 0.31;
     local.root.rotation.y = 0.92;
     partner.root.rotation.y = -0.92;
     partner.speaking = options.partner.speaking ?? false;
@@ -318,19 +354,39 @@ export async function buildAvatarScene(
   }
 
   const camera = new THREE.PerspectiveCamera(options.partner ? 42 : 34, 1, 0.02, 100);
+  rig.updateWorldMatrix(true, true);
   const bounds = new THREE.Box3().setFromObject(rig);
   const center = bounds.getCenter(new THREE.Vector3());
   const dimensions = bounds.getSize(new THREE.Vector3());
   const verticalCenter = center.y;
+  const shadows: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>[] = [];
+
+  if (partner) {
+    for (const model of [local, partner]) {
+      model.root.updateWorldMatrix(true, true);
+      const modelBounds = new THREE.Box3().setFromObject(model.root);
+      const shadow = createContactShadow();
+      const shadowCenter = modelBounds.getCenter(new THREE.Vector3());
+      shadow.position.set(shadowCenter.x, modelBounds.min.y - 0.025, shadowCenter.z);
+      rig.add(shadow);
+      shadows.push(shadow);
+    }
+  }
 
   const resize = (width: number, height: number) => {
     const aspect = Math.max(0.1, width / Math.max(1, height));
     const tangent = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
     const verticalDistance = dimensions.y / (2 * tangent) * 1.18;
     const horizontalDistance = dimensions.x / (2 * aspect * tangent) * 1.18;
+    const targetY = verticalCenter + (options.stageOffset ?? 0);
+    const stageZoom = options.partner ? Math.max(0.1, options.stageZoom ?? 1) : 1;
     camera.aspect = aspect;
-    camera.position.set(center.x, verticalCenter + dimensions.y * 0.045, Math.max(verticalDistance, horizontalDistance));
-    camera.lookAt(center.x, verticalCenter, center.z);
+    camera.position.set(
+      center.x,
+      targetY + dimensions.y * 0.045,
+      center.z + Math.max(verticalDistance, horizontalDistance) / stageZoom
+    );
+    camera.lookAt(center.x, targetY, center.z);
     camera.updateProjectionMatrix();
   };
   resize(1, 1);
@@ -395,6 +451,10 @@ export async function buildAvatarScene(
           const materials = Array.isArray(object.material) ? object.material : [object.material];
           for (const material of materials) material.dispose();
         });
+      }
+      for (const shadow of shadows) {
+        shadow.geometry.dispose();
+        shadow.material.dispose();
       }
       scene.clear();
     },
